@@ -1,0 +1,560 @@
+/* =====================================================================
+   LÓGICA DEL PLANIFICADOR (sin DOM). La usan la app (app.js) y los tests.
+   Fechas siempre como texto 'aaaa-mm-dd' y horas como 'hh:mm' (Europe/Madrid).
+   ===================================================================== */
+(function (global) {
+'use strict';
+
+const RANGO_INI = '2026-12-23';
+const RANGO_FIN = '2027-01-19';
+const FIN_JORNADA = 20 * 60;            // nada planificado después de las 20:00
+const LIBRES_FIJOS = ['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01'];
+const DIA26 = '2026-12-26', DIA06 = '2027-01-06';
+
+const ASIG = {
+  RM:  { id: 'RM',  corto: 'RM',      nombre: 'Resistència de Materials', color: '#e5484d' },
+  ME:  { id: 'ME',  corto: 'ME',      nombre: 'Màquines Elèctriques',     color: '#0a7cff' },
+  OPT: { id: 'OPT', corto: 'Optisim', nombre: 'Optimització i Simulació', color: '#8e4ec6' },
+  OIG: { id: 'OIG', corto: 'OiG',     nombre: 'Organització i Gestió',    color: '#1f9d55' }
+};
+const ORDEN_ASIG = ['RM', 'ME', 'OPT', 'OIG'];
+
+// Ordenados por fecha
+const FINALES = [
+  { asig: 'RM', fecha: '2027-01-07', ini: '09:00', fin: '13:00',
+    detalle: 'Final de todo el curso. Franja reservada 09:00–13:00; según la academia, el examen es de 09:00 a 12:00.' },
+  { asig: 'ME', fecha: '2027-01-12', ini: '09:00', fin: '13:00',
+    detalle: '«Examen 2»: solo 1 formulario A4 manuscrito original, calculadora y bolígrafo.' },
+  { asig: 'OPT', fecha: '2027-01-14', ini: '09:00', fin: '13:00',
+    detalle: 'Teoría 09:00–11:30 (ONL, Programació Lineal, Programació Matemàtica y PLEM; formulario A4 de 2 caras). ' +
+             'Laboratorio 12:00–13:00 (Simulación con Python y Programació Matemàtica con CPLEX, sin internet, formulario de 2 caras). No entra Arena.' },
+  { asig: 'OIG', fecha: '2027-01-19', ini: '15:00', fin: '19:00',
+    detalle: 'Temas 1 a 8, 3 problemas (un tercio cada uno), unas 3 h. Diapositivas (también anotadas) y 3 plantillas propias (Bowman, MRP y job-shop). Calculadora no programable.' }
+];
+
+const TITULOS_LAB = ['Práctica Optisim: Simulación con Python', 'Práctica Optisim: Programació Matemàtica con CPLEX'];
+
+const REPASO_VISPERA = {
+  RM:  ['Repaso RM: errores frecuentes de los intensivos', 'Repaso RM: formulario y fórmulas clave',
+        'Repaso RM: exámenes marcados con dudas', 'Repaso RM: tipos de problema que más caen'],
+  ME:  ['Repaso ME: errores frecuentes', 'Repaso ME: revisar el formulario A4 manuscrito (original)',
+        'Repaso ME: exámenes marcados con dudas', 'Repaso ME: tipos de problema que más caen'],
+  OPT: ['Repaso Optisim: errores frecuentes de teoría', 'Repaso Optisim: formulario A4 de 2 caras',
+        'Repaso Optisim: Python y CPLEX (solo repasar código)', 'Repaso Optisim: exámenes marcados con dudas'],
+  OIG: ['Repaso OiG: plantillas Bowman, MRP y job-shop', 'Repaso OiG: diapositivas anotadas',
+        'Repaso OiG: errores frecuentes', 'Repaso OiG: exámenes marcados con dudas']
+};
+const REPASO_LIGERO = {
+  RM:  ['Repaso ligero RM: formulario', 'Repaso ligero RM: errores frecuentes'],
+  ME:  ['Repaso ligero ME: formulario A4', 'Repaso ligero ME: errores frecuentes'],
+  OPT: ['Repaso ligero Optisim: formulario', 'Repaso ligero Optisim: código de Python y CPLEX'],
+  OIG: ['Repaso ligero OiG: plantillas', 'Repaso ligero OiG: diapositivas']
+};
+const SUGERENCIAS = {
+  RM:  ['Sugerencia RM: rehacer los problemas que fallaste en los intensivos',
+        'Sugerencia RM: repasar fórmulas y formulario',
+        'Sugerencia RM: un problema suelto de un examen que no se corrija en la academia',
+        'Sugerencia RM: repasar la teoría de los temas que más caen'],
+  ME:  ['Sugerencia ME: preparar o ampliar el formulario A4 manuscrito',
+        'Sugerencia ME: rehacer los problemas que fallaste en las clases corregidas',
+        'Sugerencia ME: un problema suelto de un examen antiguo',
+        'Sugerencia ME: repasar la teoría de cada tipo de máquina'],
+  OPT: ['Sugerencia Optisim: un problema de ONL de un examen antiguo',
+        'Sugerencia Optisim: un problema de Programació Lineal',
+        'Sugerencia Optisim: un problema de Programació Matemàtica o PLEM',
+        'Sugerencia Optisim: preparar el formulario A4 de 2 caras',
+        'Sugerencia Optisim: practicar Simulación con Python',
+        'Sugerencia Optisim: practicar Programació Matemàtica con CPLEX'],
+  OIG: ['Sugerencia OiG: problemas de stocks (tema 4) de un final',
+        'Sugerencia OiG: problemas de costes e inversiones (tema 2)',
+        'Sugerencia OiG: gestión de proyectos (tema 3)',
+        'Sugerencia OiG: practicar con las plantillas Bowman, MRP y job-shop',
+        'Sugerencia OiG: repasar el tema 8 (lean, push y pull)']
+};
+const SUGERENCIA_EXAMEN = {
+  RM:  'Sugerencia RM: hacer un examen de años anteriores que no se corrija en la academia',
+  ME:  'Sugerencia ME: hacer un examen de años anteriores que no se corrija en la academia',
+  OPT: 'Sugerencia Optisim: hacer un examen de teoría de años anteriores',
+  OIG: 'Sugerencia OiG: hacer un final de años anteriores en 3 h para repasar'
+};
+
+/* ---------------------------- Fechas ---------------------------- */
+const pad = n => String(n).padStart(2, '0');
+function aUTC(s) { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); }
+function deUTC(dt) { return dt.getUTCFullYear() + '-' + pad(dt.getUTCMonth() + 1) + '-' + pad(dt.getUTCDate()); }
+function sumarDias(s, n) { const d = aUTC(s); d.setUTCDate(d.getUTCDate() + n); return deUTC(d); }
+function difDias(a, b) { return Math.round((aUTC(b) - aUTC(a)) / 86400000); }   // b − a
+function diaSemana(s) { return (aUTC(s).getUTCDay() + 6) % 7; }                 // 0 = lunes
+function lunesDe(s) { return sumarDias(s, -diaSemana(s)); }
+function aMin(h) { const [a, b] = h.split(':').map(Number); return a * 60 + b; }
+function aHora(m) { return pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
+function fmtFecha(s) { const [y, m, d] = s.split('-'); return d + '/' + m + '/' + y; }
+function fmtCorta(s) { const [, m, d] = s.split('-'); return d + '/' + m; }
+const DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const DIAS_LARGOS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+function hoyMadrid(ahora) {
+  const partes = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(ahora || new Date());
+  const v = t => partes.find(p => p.type === t).value;
+  return v('year') + '-' + v('month') + '-' + v('day');
+}
+
+/* ------------------------- Datos iniciales ------------------------- */
+function ajustesPorDefecto() {
+  return {
+    bloques: [
+      { ini: '09:30', fin: '11:30' }, { ini: '11:45', fin: '13:45' },
+      { ini: '15:30', fin: '17:30' }, { ini: '17:45', fin: '19:45' }
+    ],
+    dia26Libre: false, dia06Libre: false,
+    margen: 1,
+    proporcion: { RM: 1, ME: 1, OPT: 1, OIG: 0.5 },
+    labCadaDias: 3,
+    durCompleto: 240, durParcial: 120
+  };
+}
+
+function datosIniciales() {
+  const d = { version: 1, ajustes: ajustesPorDefecto(), sesiones: [], examenes: [], tareas: [], eventos: [], descartadas: [], avisosPlan: [] };
+  const ex = (id, asig, nombre, parcial, nota) => {
+    d.examenes.push({ id, asig, nombre, tipo: 'teoria', parcial: !!parcial, durMin: parcial ? 120 : 240,
+                      estado: 'pendiente', dudas: false, notaErrores: nota || '' });
+    return id;
+  };
+  const ses = o => d.sesiones.push(Object.assign({ ini: null, fin: null, tipo: 'teoria', examenId: null, nota: '', informativa: false, nombre: '' }, o));
+
+  // Màquines Elèctriques (duración por defecto 2 h 30, editable)
+  ses({ id: 's-me-1', asig: 'ME', nombre: 'Clase', fecha: '2026-12-22', ini: '10:00', fin: '12:30', examenId: ex('x-me-g25', 'ME', "Gener '25"), nota: 'Una sola sesión.' });
+  ses({ id: 's-me-2', asig: 'ME', nombre: 'Clase', fecha: '2026-12-27', ini: '11:45', fin: '14:15', examenId: ex('x-me-j25', 'ME', "Juny '25") });
+  ses({ id: 's-me-3', asig: 'ME', nombre: 'Clase', fecha: '2027-01-02', ini: '11:45', fin: '14:15', examenId: ex('x-me-r25', 'ME', "Reava. '25", true), nota: 'Solo se corrigen P3 y P4.' });
+  ses({ id: 's-me-4', asig: 'ME', nombre: 'Clase', fecha: '2027-01-03', ini: '11:45', fin: '14:15', examenId: ex('x-me-g26', 'ME', "Gener '26") });
+  ses({ id: 's-me-5', asig: 'ME', nombre: 'Clase', fecha: '2027-01-08', ini: '11:45', fin: '14:15', examenId: ex('x-me-j26', 'ME', "Juny '26") });
+  ses({ id: 's-me-6', asig: 'ME', nombre: 'Clase', fecha: '2027-01-09', ini: '11:45', fin: '14:15', examenId: ex('x-me-r26', 'ME', "Reava. '26", true), nota: 'Solo se corrigen P3 y P4.' });
+
+  // Optisim (profesor Ricard N.): examen aún por asignar
+  ses({ id: 's-opt-i1', asig: 'OPT', nombre: 'Intensivo 1', fecha: '2026-12-22', ini: '15:15', fin: '17:15' });
+  ses({ id: 's-opt-i2', asig: 'OPT', nombre: 'Intensivo 2', fecha: '2027-01-03', ini: '09:00', fin: '11:30' });
+  ses({ id: 's-opt-i3', asig: 'OPT', nombre: 'Intensivo 3', fecha: '2027-01-04', ini: '15:15', fin: '17:45' });
+  ses({ id: 's-opt-i4', asig: 'OPT', nombre: 'Intensivo 4', fecha: '2027-01-09', ini: '09:00', fin: '11:30' });
+  ses({ id: 's-opt-p1', asig: 'OPT', nombre: 'Prácticas 1', fecha: '2027-01-09', ini: '15:15', fin: '17:45', tipo: 'lab', nota: 'En el ordenador.' });
+  ses({ id: 's-opt-p2', asig: 'OPT', nombre: 'Prácticas 2', fecha: '2027-01-10', ini: '11:45', fin: '14:15', tipo: 'lab', nota: 'En el ordenador.' });
+  ses({ id: 's-opt-p3', asig: 'OPT', nombre: 'Prácticas 3', fecha: '2027-01-12', ini: '15:15', fin: '17:45', tipo: 'lab', nota: 'En el ordenador.' });
+  ses({ id: 's-opt-i5', asig: 'OPT', nombre: 'Intensivo 5', fecha: '2027-01-12', ini: '18:00', fin: '20:30' });
+
+  // Resistència de Materials
+  ses({ id: 's-rm-1', asig: 'RM', nombre: 'Intensivo 1', fecha: '2026-12-11', informativa: true, examenId: ex('x-rm-t2122', 'RM', 'Tardor 21/22') });
+  ses({ id: 's-rm-2', asig: 'RM', nombre: 'Intensivo 2', fecha: '2026-12-14', informativa: true, examenId: ex('x-rm-t2223', 'RM', 'Tardor 22/23') });
+  ses({ id: 's-rm-3', asig: 'RM', nombre: 'Intensivo 3', fecha: '2026-12-18', informativa: true, examenId: ex('x-rm-p2223', 'RM', 'Primavera 22/23') });
+  ses({ id: 's-rm-4', asig: 'RM', nombre: 'Intensivo 4', fecha: '2026-12-21', informativa: true, examenId: ex('x-rm-t2324', 'RM', 'Tardor 23/24') });
+  ses({ id: 's-rm-5', asig: 'RM', nombre: 'Intensivo 5', fecha: '2026-12-23', examenId: ex('x-rm-p2324', 'RM', 'Primavera 23/24') });
+  ses({ id: 's-rm-6', asig: 'RM', nombre: 'Intensivo 6', fecha: '2026-12-29', examenId: ex('x-rm-t2425', 'RM', 'Tardor 24/25') });
+  ses({ id: 's-rm-7', asig: 'RM', nombre: 'Intensivo 7', fecha: '2027-01-03', ini: '15:15', fin: '17:45', examenId: ex('x-rm-p2425', 'RM', 'Primavera 24/25') });
+  ses({ id: 's-rm-8', asig: 'RM', nombre: 'Intensivo 8', fecha: '2027-01-04', ini: '18:00', fin: '20:30', examenId: ex('x-rm-t2526', 'RM', 'Tardor 25/26') });
+  ses({ id: 's-rm-x', asig: 'RM', nombre: 'Casilla sin texto', fecha: '2027-01-05', informativa: true, nota: 'Pendiente de confirmar en el calendario de la academia.' });
+
+  // OiG: examen de prácticas (solo informativo)
+  d.eventos.push({ id: 'e-oig-prac', titulo: 'OiG: examen de prácticas', fecha: '2026-12-21', todoDia: false,
+                   ini: '18:00', fin: '19:00', color: ASIG.OIG.color, nota: '', semanal: false, hasta: '' });
+
+  // OiG: tareas semilla (plan propio según la guía de estudio)
+  const oig = [
+    ['2026-12-26', '15:30', '17:30', 'OiG: repaso del tema 4 (stocks), con problemas de finales'],
+    ['2026-12-26', '17:45', '19:45', 'OiG: repaso del tema 2 (costes e inversiones)'],
+    ['2026-12-27', '15:30', '17:30', 'OiG: problemas de stocks (tema 4) de finales'],
+    ['2026-12-27', '17:45', '19:45', 'OiG: problemas de costes e inversiones (tema 2)'],
+    ['2026-12-28', '15:30', '17:30', 'OiG: repaso del tema 3 (gestión de proyectos)'],
+    ['2027-01-02', '15:30', '18:30', 'OiG: primer final completo en 3 h (2023 o 2024)', 'examen'],
+    ['2027-01-02', '18:45', '19:45', 'OiG: corrección del final'],
+    ['2027-01-03', '18:00', '19:45', 'OiG: tema 8 (Toyota y lean, push y pull, mejora continua frente a reingeniería)'],
+    ['2027-01-08', '15:30', '18:30', 'OiG: final de 2024 en 3 h', 'examen'],
+    ['2027-01-08', '18:45', '19:45', 'OiG: corrección y repaso de fallos'],
+    ['2027-01-10', '15:30', '18:30', 'OiG: final de 2025 en 3 h', 'examen'],
+    ['2027-01-10', '18:45', '19:45', 'OiG: corrección y repaso de fallos'],
+    ['2027-01-14', '15:30', '17:30', 'OiG: repaso de los temas 5 a 7 con las plantillas Bowman, MRP y job-shop'],
+    ['2027-01-15', '09:30', '11:30', 'OiG: anotar las diapositivas (temas 5 a 8)'],
+    ['2027-01-15', '15:30', '17:30', 'OiG: repaso de plantillas (Bowman, MRP, job-shop)'],
+    ['2027-01-16', '09:30', '12:30', 'OiG: último simulacro, final de enero 2026 en 3 h', 'examen'],
+    ['2027-01-16', '15:30', '17:30', 'OiG: corrección del simulacro'],
+    ['2027-01-17', '09:30', '11:30', 'OiG: repaso de fallos y diapositivas anotadas'],
+    ['2027-01-18', '09:30', '11:30', 'OiG: repaso de plantillas (solo repaso, día previo)'],
+    ['2027-01-18', '15:30', '17:30', 'OiG: repaso de diapositivas (solo repaso, día previo)'],
+    ['2027-01-19', '09:30', '11:30', 'OiG: repaso ligero antes del examen de las 15:00']
+  ];
+  oig.forEach(([fecha, ini, fin, titulo, tipo], i) => d.tareas.push({
+    id: 'oig-' + (i + 1), fecha, ini, fin, asig: 'OIG', tipo: tipo || 'repaso', titulo,
+    origen: 'semilla', fijada: false, hecha: false
+  }));
+  return d;
+}
+
+// Completa datos antiguos o importados con los campos que falten
+function normalizar(d) {
+  const base = datosIniciales();
+  const r = Object.assign({}, base, d);
+  r.ajustes = Object.assign(ajustesPorDefecto(), d.ajustes || {});
+  r.ajustes.proporcion = Object.assign(ajustesPorDefecto().proporcion, (d.ajustes || {}).proporcion || {});
+  for (const k of ['sesiones', 'examenes', 'tareas', 'eventos', 'descartadas', 'avisosPlan']) if (!Array.isArray(r[k])) r[k] = [];
+  return r;
+}
+
+/* ------------------------- Días y reglas ------------------------- */
+const finalDe = asig => FINALES.find(f => f.asig === asig) || null;
+const siguienteFinal = f => FINALES[FINALES.indexOf(f) + 1] || null;
+// La repetición (rehacer los problemas con fallos, 2 h) cuenta como repaso: vale la víspera de su final
+const esPesada = tipo => tipo === 'examen' || tipo === 'lab';
+
+function eventosDelDia(datos, f) {
+  return (datos.eventos || []).filter(e => {
+    if (e.fecha === f) return true;
+    if (!e.semanal || f < e.fecha) return false;
+    if (e.hasta && f > e.hasta) return false;
+    return difDias(e.fecha, f) % 7 === 0;
+  });
+}
+
+function infoDia(datos, f) {
+  const A = datos.ajustes;
+  const libre = LIBRES_FIJOS.includes(f) || (f === DIA26 && !!A.dia26Libre) || (f === DIA06 && !!A.dia06Libre);
+  const finalHoy = FINALES.find(x => x.fecha === f) || null;
+  const vispera = FINALES.find(x => sumarDias(x.fecha, -1) === f) || null;
+  const sesiones = datos.sesiones.filter(s => s.fecha === f);
+  const saturado = !!finalHoy && sesiones.some(s => !s.informativa && s.asig !== finalHoy.asig);
+  const eventos = eventosDelDia(datos, f);
+  return {
+    fecha: f, enRango: f >= RANGO_INI && f <= RANGO_FIN, libre, fijoLibre: LIBRES_FIJOS.includes(f),
+    aConfirmar: f === DIA26 || f === DIA06, finalHoy, vispera, saturado,
+    bloqueado: eventos.some(e => e.todoDia), sesiones, eventos
+  };
+}
+
+// ¿Se puede poner en este día una tarea de la asignatura `asig`?
+function apto(info, asig, pesada) {
+  if (!info.enRango || info.libre || info.saturado || info.bloqueado) return false;
+  const fin = asig && finalDe(asig);
+  if (!fin) return !info.vispera && !info.finalHoy;
+  if (info.fecha >= fin.fecha) return false;                          // nada tras su final
+  if (info.vispera) return info.vispera.asig === asig && !pesada;     // víspera: solo repaso de ese final
+  if (info.finalHoy) {                                                // día de final: ligero de la siguiente
+    const sig = siguienteFinal(info.finalHoy);
+    return !!sig && sig.asig === asig && !pesada;
+  }
+  return true;
+}
+
+function intervalosOcupados(info, tareasFijas) {
+  const r = [];
+  for (const s of info.sesiones) if (s.ini && s.fin) r.push([aMin(s.ini), aMin(s.fin)]);
+  if (info.finalHoy) r.push([aMin(info.finalHoy.ini), aMin(info.finalHoy.fin)]);
+  for (const e of info.eventos) if (!e.todoDia && e.ini && e.fin) r.push([aMin(e.ini), aMin(e.fin)]);
+  for (const t of tareasFijas) if (t.fecha === info.fecha && t.ini && t.fin) r.push([aMin(t.ini), aMin(t.fin)]);
+  return r;
+}
+
+// Para cada bloque, el mayor trozo libre (mínimo 1 h). Si algo lo pisa, el bloque se acorta.
+function huecos(bloques, ocupados) {
+  return bloques.map((b, i) => {
+    const a = aMin(b.ini), z = Math.min(aMin(b.fin), FIN_JORNADA);
+    let segs = [[a, z]];
+    for (const [oa, oz] of ocupados) {
+      segs = segs.flatMap(([s, e]) => (oz <= s || oa >= e) ? [[s, e]]
+        : [[s, Math.min(e, oa)], [Math.max(s, oz), e]].filter(([x, y]) => y - x > 0));
+    }
+    let mejor = null;
+    for (const sg of segs) if (!mejor || sg[1] - sg[0] > mejor[1] - mejor[0]) mejor = sg;
+    if (!mejor || mejor[1] - mejor[0] < 60) return null;
+    return { i, ini: mejor[0], fin: mejor[1], completo: mejor[0] === a && mejor[1] === z, usado: false };
+  }).filter(Boolean);
+}
+
+// Posibles colocaciones: un bloque, o dos bloques seguidos si la tarea no cabe en uno (examen de 4 h)
+function opciones(hs, dur) {
+  const libres = hs.filter(h => !h.usado);
+  const r = [];
+  for (const h of libres) if (h.fin - h.ini >= dur) r.push([h]);
+  for (let k = 0; k < libres.length - 1; k++) {
+    const a = libres[k], b = libres[k + 1];
+    if (b.i === a.i + 1 && a.completo && b.completo && b.ini - a.fin <= 30 &&
+        a.fin - a.ini < dur && (a.fin - a.ini) + (b.fin - b.ini) >= dur) r.push([a, b]);
+  }
+  return r.sort((x, y) => x[0].ini - y[0].ini);
+}
+function colocar(op) {
+  op.forEach(h => { h.usado = true; });
+  return { ini: aHora(op[0].ini), fin: aHora(op[op.length - 1].fin) };
+}
+
+function ultimaSesion(datos, asig) {
+  let u = null;
+  for (const s of datos.sesiones) if (s.asig === asig && !s.informativa && (!u || s.fecha > u)) u = s.fecha;
+  return u;
+}
+
+/* ===================================================================
+   PENDIENTES AUTOMÁTICOS: lo no hecho de días pasados pasa al siguiente
+   día de estudio válido (idempotente; recalcula aunque la app lleve días cerrada).
+   =================================================================== */
+function arrastrarPendientes(datos, hoy) {
+  let cambios = 0;
+  const n0 = datos.tareas.length;
+  // Las sugerencias no hechas de días pasados desaparecen (eran opcionales)
+  datos.tareas = datos.tareas.filter(t => !(t.tipo === 'sugerencia' && !t.hecha && t.fecha < hoy));
+  cambios += n0 - datos.tareas.length;
+  const cache = {};
+  const inf = d => cache[d] || (cache[d] = infoDia(datos, d));
+  for (const t of datos.tareas) {
+    if (t.hecha || t.caducada || t.noArrastra || t.fecha >= hoy) continue;
+    const pesada = esPesada(t.tipo);
+    const fin = t.asig && finalDe(t.asig);
+    let destino = null;
+    for (let d = hoy; d <= RANGO_FIN; d = sumarDias(d, 1)) {
+      if (t.limite && d > t.limite) break;
+      if (fin && d >= fin.fecha) break;
+      const ok = d < RANGO_INI ? true : apto(inf(d), t.asig, pesada);
+      if (ok) { destino = d; break; }
+    }
+    if (destino) {
+      if (!t.desde) t.desde = t.fecha;
+      t.fecha = destino; t.ini = null; t.fin = null;
+    } else {
+      t.caducada = true;
+    }
+    cambios++;
+  }
+  return cambios;
+}
+
+/* ===================================================================
+   PLANIFICADOR. Devuelve { tareas, avisos } sin modificar `datos`.
+   Conserva lo hecho, lo fijado a mano, lo de semilla/manual, lo arrastrado
+   y lo pasado; regenera el resto desde hoy.
+   =================================================================== */
+function planificar(datos, hoy) {
+  const A = datos.ajustes;
+  const margen = Math.max(0, Number(A.margen) || 0);
+  const inicio = hoy > RANGO_INI ? hoy : RANGO_INI;
+  const sesPorId = new Map(datos.sesiones.map(s => [s.id, s]));
+  const exPorId = new Map(datos.examenes.map(e => [e.id, e]));
+  const descartadas = new Set(datos.descartadas || []);
+  const prop = a => { const v = Number(A.proporcion && A.proporcion[a]); return Number.isFinite(v) ? v : 1; };
+  const avisos = [];
+
+  // 1. Tareas que se conservan
+  const conservar = [];
+  for (const t0 of datos.tareas) {
+    const t = Object.assign({}, t0);
+    if (t.sesionId && !sesPorId.has(t.sesionId) && !t.hecha) continue;   // su sesión se borró
+    if (t.examenId && !exPorId.has(t.examenId) && !t.hecha) continue;    // su examen se borró
+    const seConserva = t.origen !== 'auto' || t.hecha || t.fijada || t.desde || t.caducada || t.fecha < hoy;
+    if (!seConserva) continue;
+    if (t.sesionId && !t.hecha) {
+      const s = sesPorId.get(t.sesionId);
+      t.limite = sumarDias(s.fecha, -margen);
+      t.examenId = s.examenId || null;
+    }
+    conservar.push(t);
+  }
+
+  // 2. Días planificables y huecos libres
+  const dias = [];
+  for (let d = inicio; d <= RANGO_FIN; d = sumarDias(d, 1)) dias.push(d);
+  const info = {}, hs = {};
+  for (const d of dias) {
+    info[d] = infoDia(datos, d);
+    hs[d] = huecos(A.bloques, intervalosOcupados(info[d], conservar));
+  }
+  const ids = new Set(conservar.map(t => t.id));
+  const vacia = () => ({ RM: [], ME: [], OPT: [], OIG: [] });
+  const nuevas = [];
+  const crear = t => { nuevas.push(Object.assign({ origen: 'auto', fijada: false, hecha: false, ini: null, fin: null }, t)); ids.add(t.id); };
+
+  // 3. "Hacer: <examen>" antes de cada sesión de academia (lo más cerca posible de la sesión)
+  const prep = [];
+  for (const s of datos.sesiones) {
+    if (s.informativa || !ASIG[s.asig]) continue;
+    const ex = s.examenId ? exPorId.get(s.examenId) : null;
+    if (!ex && s.tipo !== 'teoria') continue;          // prácticas sin examen: no hay nada que hacer antes
+    if (ex && ex.estado !== 'pendiente') continue;
+    const id = 'ses:' + s.id;
+    if (ids.has(id) || descartadas.has(id) || s.fecha < hoy) continue;
+    if (s.fecha > finalDe(s.asig).fecha) continue;
+    const limite = sumarDias(s.fecha, -margen);
+    const base = { id, asig: s.asig, tipo: s.tipo === 'lab' ? 'lab' : 'examen', sesionId: s.id,
+                   examenId: ex ? ex.id : null, limite, durMin: ex ? ex.durMin : A.durCompleto };
+    if (limite < RANGO_INI) {
+      crear(Object.assign(base, { fecha: limite >= hoy ? limite : hoy, aviso: 'Hazlo antes del 23/12 (fecha límite ' + fmtCorta(limite) + ')' }));
+    } else if (limite < hoy) {
+      crear(Object.assign(base, { fecha: hoy, aviso: 'La fecha límite (' + fmtCorta(limite) + ') ya pasó: hazlo antes de la clase' }));
+    } else prep.push(base);
+  }
+  // Orden por fecha límite descendente + colocación lo más tarde posible = reparto factible
+  prep.sort((a, b) => (a.limite < b.limite ? 1 : a.limite > b.limite ? -1 : b.durMin - a.durMin));
+  for (const p of prep) {
+    let puesto = false;
+    for (let d = p.limite > RANGO_FIN ? RANGO_FIN : p.limite; d >= inicio; d = sumarDias(d, -1)) {
+      if (!apto(info[d], p.asig, true)) continue;
+      const ops = opciones(hs[d], p.durMin);
+      if (ops.length) { crear(Object.assign({}, p, { fecha: d }, colocar(ops[ops.length - 1]))); puesto = true; break; }
+    }
+    if (!puesto) crear(Object.assign({}, p, { fecha: p.limite, aviso: 'No cabe antes de su fecha límite (' + fmtCorta(p.limite) + ')' }));
+  }
+
+  // 4. Fase de repetición: tras la última sesión de academia de la asignatura, repetir los problemas
+  //    de los exámenes marcados "con dudas/fallos" (bloque de 2 h; vale también la víspera de su final)
+  const colaRep = vacia(), desde = {};
+  for (const a of ORDEN_ASIG) { const u = ultimaSesion(datos, a); desde[a] = u ? sumarDias(u, 1) : inicio; }
+  for (const e of datos.examenes) {
+    const id = 'rep:' + e.id;
+    if (e.dudas && e.estado !== 'pendiente' && ASIG[e.asig] && !ids.has(id) && !descartadas.has(id)) colaRep[e.asig].push(e);
+  }
+  rellenar(colaRep, e => ({ id: 'rep:' + e.id, asig: e.asig, tipo: 'repeticion', examenId: e.id, durMin: Math.min(e.durMin, 120),
+                            limite: sumarDias(finalDe(e.asig).fecha, -1) }), desde, 'repetición', false);
+
+  // 5. Prácticas de laboratorio de Optisim: 1 bloque cada N días; a diario los 5 días previos al final
+  const fOpt = finalDe('OPT');
+  if (inicio < fOpt.fecha) {
+    const N = Math.max(1, Number(A.labCadaDias) || 3);
+    const intenso = sumarDias(fOpt.fecha, -5);
+    let n = conservar.filter(t => String(t.id).startsWith('lab:')).length;
+    let proximo = inicio, espera = false;
+    for (const d of dias) {
+      if (d >= fOpt.fecha) break;
+      if (d < proximo && d < intenso) continue;
+      const id = 'lab:' + d;
+      if (ids.has(id) || descartadas.has(id)) { proximo = sumarDias(d, N); continue; }
+      if (!apto(info[d], 'OPT', true)) continue;
+      const ops = opciones(hs[d], 90).filter(o => o.length === 1);
+      if (!ops.length) continue;
+      // Preferir un bloque "suelto" para no romper una pareja libre (donde cabría un examen de 4 h)
+      const libres = hs[d].filter(h => !h.usado);
+      const enPareja = h => libres.some(o => Math.abs(o.i - h.i) === 1 && o.completo && h.completo &&
+                                         Math.abs((o.i > h.i ? o.ini - h.fin : h.ini - o.fin)) <= 30);
+      const sueltos = ops.filter(o => !enPareja(o[0]));
+      if (!sueltos.length && !espera && d < intenso) { espera = true; continue; }   // probar al día siguiente
+      const op = sueltos.length ? sueltos[sueltos.length - 1] : ops[ops.length - 1];
+      crear(Object.assign({ id, asig: 'OPT', tipo: 'lab', titulo: TITULOS_LAB[n % 2], durMin: 120, fecha: d }, colocar(op)));
+      n++; espera = false;
+      proximo = sumarDias(d, N);
+    }
+  }
+
+  // Reparto hacia delante por prioridad (cercanía del final × pendientes × proporción)
+  function rellenar(cola, hacer, desde, etiqueta, pesada) {
+    const prioridad = (a, d) => prop(a) * cola[a].length / Math.max(1, difDias(d, finalDe(a).fecha));
+    for (const d of dias) {
+      for (;;) {
+        const cands = ORDEN_ASIG.filter(a => cola[a].length && (prop(a) > 0 || !pesada) && (!desde || d >= desde[a]) &&
+                                             apto(info[d], a, pesada) && !(info[d].finalHoy && !pesada));
+        if (!cands.length) break;
+        cands.sort((x, y) => prioridad(y, d) - prioridad(x, d));
+        let puesto = false;
+        for (const a of cands) {
+          const e = cola[a][0];
+          const ops = opciones(hs[d], e.durMin);
+          if (!ops.length) continue;
+          crear(Object.assign(hacer(e), { fecha: d }, colocar(ops[0])));
+          cola[a].shift(); puesto = true; break;
+        }
+        if (!puesto) break;
+      }
+    }
+    for (const a of ORDEN_ASIG) for (const e of cola[a]) {
+      if (prop(a) > 0 || !pesada) avisos.push(ASIG[a].corto + ': «' + e.nombre + '» (' + etiqueta + ') no cabe antes del final');
+    }
+  }
+
+  // 6. Exámenes pendientes del catálogo (los que no están asignados a ninguna sesión)
+  const vinculados = new Set(datos.sesiones.filter(s => s.examenId).map(s => s.examenId));
+  const colaCat = vacia();
+  for (const e of datos.examenes) {
+    const id = 'cat:' + e.id;
+    if (e.estado === 'pendiente' && ASIG[e.asig] && !vinculados.has(e.id) && !ids.has(id) && !descartadas.has(id)) colaCat[e.asig].push(e);
+  }
+  rellenar(colaCat, e => ({ id: 'cat:' + e.id, asig: e.asig, tipo: 'examen', examenId: e.id, durMin: e.durMin,
+                            titulo: 'Hacer: ' + e.nombre, limite: sumarDias(finalDe(e.asig).fecha, -1) }), null, 'catálogo', true);
+
+  // 7. Víspera de cada final: solo repaso de ese final. Día de final: ligero de la siguiente asignatura.
+  for (const d of dias) {
+    const I = info[d];
+    if (I.libre || I.saturado || I.bloqueado) continue;
+    let asig, lista, pref;
+    if (I.vispera) { asig = I.vispera.asig; lista = REPASO_VISPERA[asig]; pref = 'vis'; }
+    else if (I.finalHoy) { const s = siguienteFinal(I.finalHoy); if (!s) continue; asig = s.asig; lista = REPASO_LIGERO[asig]; pref = 'lig'; }
+    else continue;
+    let k = 0;
+    for (const h of hs[d]) {
+      if (h.usado) continue;
+      h.usado = true;
+      const id = pref + ':' + d + ':' + h.i;
+      if (ids.has(id) || descartadas.has(id)) continue;
+      crear({ id, asig, tipo: 'repaso', titulo: lista[k++ % lista.length], fecha: d, ini: aHora(h.ini), fin: aHora(h.fin), noArrastra: true });
+    }
+  }
+
+  // 8. Los pendientes arrastrados (sin hora) ocupan bloques para no apilar sugerencias encima
+  for (const t of conservar) {
+    if (t.hecha || t.ini || !hs[t.fecha]) continue;
+    const ops = opciones(hs[t.fecha], Math.min(t.durMin || 120, 240));
+    if (ops.length) colocar(ops[0]);
+  }
+
+  // 9. Sugerencias en los bloques que quedan libres (opcionales: se marcan si se hacen)
+  const cuenta = { RM: 0, ME: 0, OPT: 0, OIG: 0 }, texto = { RM: 0, ME: 0, OPT: 0, OIG: 0 };
+  for (const d of dias) {
+    const I = info[d];
+    if (I.vispera || I.finalHoy) continue;
+    const hoyUsadas = {};
+    const lista = hs[d];
+    for (let k = 0; k < lista.length; k++) {
+      const h = lista[k];
+      if (h.usado) continue;
+      const cands = ORDEN_ASIG.filter(a => prop(a) > 0 && apto(I, a, false));
+      if (!cands.length) break;
+      const peso = a => prop(a) * (1 + 10 / (1 + difDias(d, finalDe(a).fecha))) / (1 + cuenta[a]) * (hoyUsadas[a] ? 0.4 : 1);
+      cands.sort((x, y) => peso(y) - peso(x));
+      const a = cands[0];
+      const sig = lista[k + 1];
+      const par = sig && !sig.usado && sig.i === h.i + 1 && h.completo && sig.completo && sig.ini - h.fin <= 30;
+      h.usado = true;
+      let fin = h.fin, titulo;
+      if (par && cuenta[a] % 4 === 2) { sig.usado = true; fin = sig.fin; titulo = SUGERENCIA_EXAMEN[a]; }
+      else titulo = SUGERENCIAS[a][texto[a]++ % SUGERENCIAS[a].length];
+      cuenta[a]++; hoyUsadas[a] = true;
+      const id = 'sug:' + d + ':' + h.i;
+      if (ids.has(id) || descartadas.has(id)) continue;
+      crear({ id, asig: a, tipo: 'sugerencia', titulo, fecha: d, ini: aHora(h.ini), fin: aHora(fin), noArrastra: true });
+    }
+  }
+
+  const tareas = conservar.concat(nuevas).sort((x, y) =>
+    x.fecha < y.fecha ? -1 : x.fecha > y.fecha ? 1 : (x.ini || '') < (y.ini || '') ? -1 : (x.ini || '') > (y.ini || '') ? 1 : 0);
+  return { tareas, avisos };
+}
+
+/* ----------------------------- Textos ----------------------------- */
+function tituloTarea(t, datos) {
+  if (t.tituloManual) return t.tituloManual;
+  if (t.sesionId) {
+    const s = datos.sesiones.find(x => x.id === t.sesionId);
+    const e = s && s.examenId && datos.examenes.find(x => x.id === s.examenId);
+    if (e) return 'Hacer: ' + e.nombre + (e.parcial ? ' (parcial)' : '');
+    return s && s.tipo === 'lab' ? 'Hacer: práctica por asignar' : 'Hacer: examen por asignar';
+  }
+  if (t.examenId && (t.tipo === 'examen' || t.tipo === 'repeticion')) {
+    const e = datos.examenes.find(x => x.id === t.examenId);
+    if (e) return t.tipo === 'repeticion' ? 'Repetir problemas con fallos: ' + e.nombre : 'Hacer: ' + e.nombre + (e.parcial ? ' (parcial)' : '');
+  }
+  return t.titulo || 'Tarea';
+}
+
+const API = {
+  RANGO_INI, RANGO_FIN, FIN_JORNADA, LIBRES_FIJOS, DIA26, DIA06, ASIG, ORDEN_ASIG, FINALES,
+  DIAS_CORTOS, DIAS_LARGOS, MESES,
+  pad, sumarDias, difDias, diaSemana, lunesDe, aMin, aHora, fmtFecha, fmtCorta, hoyMadrid,
+  ajustesPorDefecto, datosIniciales, normalizar, finalDe, siguienteFinal, esPesada,
+  eventosDelDia, infoDia, apto, huecos, opciones, arrastrarPendientes, planificar, tituloTarea
+};
+if (typeof module !== 'undefined' && module.exports) module.exports = API;
+else global.Planificador = API;
+})(typeof window !== 'undefined' ? window : this);

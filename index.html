@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Exámenes">
+<meta name="theme-color" content="#f6f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="iconos/icono-180.png">
+<link rel="icon" href="iconos/icono-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css">
+<title>Exámenes</title>
+</head>
+<body>
+  <div id="avisoSafari" class="aviso" hidden>
+    <strong>Abre la app desde el icono.</strong>
+    En Safari los datos se guardan aparte. Si aún no tienes el icono: botón <em>Compartir</em> → <em>Añadir a pantalla de inicio</em>.
+    <button type="button" class="enlace" id="btnCerrarSafari">Entendido</button>
+  </div>
+  <div id="avisoVersion" class="aviso info" hidden>
+    <strong>Hay una versión nueva (<span id="nuevaVersionNum"></span>).</strong>
+    Tus datos no se tocan.
+    <button class="boton" id="btnActualizar">Actualizar</button>
+  </div>
+
+  <main>
+    <!-- ============ PLAN ============ -->
+    <section id="plan" class="pantalla">
+      <div class="cuentas" id="cuentas"></div>
+      <div class="barra">
+        <div class="segmento" id="segVista">
+          <button data-vista="dia" class="activa">Día</button>
+          <button data-vista="semana">Semana</button>
+          <button data-vista="mes">Mes</button>
+        </div>
+        <button type="button" class="redondo" id="btnNuevo" aria-label="Añadir">＋</button>
+      </div>
+      <div class="navfecha">
+        <button type="button" class="redondo" id="btnAnt" aria-label="Anterior">‹</button>
+        <button type="button" class="tituloFecha" id="tituloFecha"></button>
+        <button type="button" class="redondo" id="btnSig" aria-label="Siguiente">›</button>
+        <button type="button" class="chip" id="btnHoy">Hoy</button>
+      </div>
+      <div id="avisos"></div>
+      <div id="vista"></div>
+    </section>
+
+    <!-- ============ ACADEMIA ============ -->
+    <section id="academia" class="pantalla" hidden>
+      <h1>Academia</h1>
+      <p class="ayuda">Las sesiones son eventos fijos. Antes de cada una, la app pone «Hacer: examen» con la fecha límite
+        (días de margen en Ajustes). Si cambias algo, el plan se recalcula solo.</p>
+      <div class="fila2">
+        <button class="boton" id="btnNuevaSesion">+ Añadir sesión</button>
+        <button class="boton secundario" id="btnPegarSesiones">Pegar tabla / CSV</button>
+      </div>
+      <div id="listaSesiones"></div>
+    </section>
+
+    <!-- ============ EXÁMENES ============ -->
+    <section id="examenes" class="pantalla" hidden>
+      <h1>Exámenes</h1>
+      <div id="progreso"></div>
+      <button class="boton" id="btnNuevoExamen">+ Añadir examen</button>
+      <p class="ayuda">Los exámenes que no están asignados a ninguna sesión forman el catálogo: la app los reparte en los bloques libres.
+        Marca «con dudas/fallos» para que se repitan al final.</p>
+      <div id="listaExamenes"></div>
+    </section>
+
+    <!-- ============ AJUSTES ============ -->
+    <section id="ajustes" class="pantalla" hidden>
+      <h1>Ajustes</h1>
+      <button type="button" class="boton" id="btnReplanificar">⟳ Replanificar ahora</button>
+      <p class="ayuda">Recalcula solo las tareas futuras no completadas y no editadas a mano.</p>
+
+      <form id="formAjustes">
+        <h2>Bloques de estudio</h2>
+        <div class="card" id="bloquesAjustes"></div>
+        <h2>Días</h2>
+        <div class="card">
+          <label class="fila"><input type="checkbox" class="marca" id="ajDia26"> <span class="filaTexto">Sábado 26/12 libre</span></label>
+          <label class="fila"><input type="checkbox" class="marca" id="ajDia06"> <span class="filaTexto">Miércoles 06/01 libre</span></label>
+          <p class="ayuda">24/12, 25/12, 31/12 y 01/01 son siempre libres.</p>
+        </div>
+        <h2>Planificación</h2>
+        <div class="card">
+          <label class="etiqueta" for="ajMargen">Días de margen antes de cada sesión de academia</label>
+          <input class="campo" id="ajMargen" type="number" min="0" max="7" inputmode="numeric">
+          <label class="etiqueta" for="ajLab">Prácticas de Optisim: un bloque cada … días</label>
+          <input class="campo" id="ajLab" type="number" min="1" max="7" inputmode="numeric">
+          <p class="ayuda">Los 5 días previos al final de Optisim se ponen a diario, si hay hueco.</p>
+          <div class="fila2">
+            <div><label class="etiqueta" for="ajDurC">Examen completo (h)</label><input class="campo" id="ajDurC" type="number" step="0.5" min="1" max="6" inputmode="decimal"></div>
+            <div><label class="etiqueta" for="ajDurP">Examen parcial (h)</label><input class="campo" id="ajDurP" type="number" step="0.5" min="0.5" max="6" inputmode="decimal"></div>
+          </div>
+          <p class="ayuda">Se aplica a los exámenes que crees a partir de ahora.</p>
+        </div>
+        <h2>Proporción de estudio</h2>
+        <div class="card" id="proporciones"></div>
+        <p class="ayuda">Peso de cada asignatura al repartir catálogo y sugerencias. 0 = no recibe sugerencias.</p>
+        <button type="submit" class="boton">Guardar ajustes</button>
+      </form>
+
+      <h2>Mis eventos</h2>
+      <div class="card lista" id="listaEventos"></div>
+      <button class="boton secundario" id="btnNuevoEvento2">+ Añadir evento</button>
+
+      <h2>Copia de seguridad</h2>
+      <div class="card">
+        <p class="ayuda">Los datos solo están en este móvil. Si borras el icono, se pierden. Exporta una copia de vez en cuando.</p>
+        <button type="button" class="boton" id="btnExportar">Exportar copia (JSON)</button>
+        <a class="boton secundario" id="btnDescargar" href="#">Descargar copia (si «Exportar» no funciona)</a>
+        <button type="button" class="boton secundario" id="btnImportar">Importar copia…</button>
+        <input type="file" id="archivoImportar" accept=".json,application/json" hidden>
+        <button type="button" class="boton peligro" id="btnRestablecer">Restablecer todo</button>
+      </div>
+      <p class="version">Versión <span id="version"></span></p>
+    </section>
+  </main>
+
+  <nav class="pestanas">
+    <button data-pantalla="plan" class="activa"><span class="ico">▦</span>Plan</button>
+    <button data-pantalla="academia"><span class="ico">🎓</span>Academia</button>
+    <button data-pantalla="examenes"><span class="ico">✎</span>Exámenes</button>
+    <button data-pantalla="ajustes"><span class="ico">⚙</span>Ajustes</button>
+  </nav>
+
+  <!-- ============ VENTANA: ¿QUÉ AÑADIR? ============ -->
+  <dialog id="dlgNuevo">
+    <h3>Añadir</h3>
+    <button type="button" class="boton" id="btnNuevaTarea">Tarea</button>
+    <button type="button" class="boton" id="btnNuevoEvento">Evento propio</button>
+    <button type="button" class="boton" id="btnNuevaSesion2">Sesión de academia</button>
+    <button type="button" class="boton secundario" data-cerrar>Cancelar</button>
+  </dialog>
+
+  <!-- ============ VENTANA: TAREA ============ -->
+  <dialog id="dlgTarea">
+    <form id="formTarea">
+      <h3 id="taTituloDlg">Tarea</h3>
+      <p class="aviso-dentro" id="taInfo" hidden></p>
+      <label for="taTitulo">Título</label>
+      <input id="taTitulo" type="text" autocomplete="off" required>
+      <div class="fila2">
+        <div><label for="taAsig">Asignatura</label><select id="taAsig"></select></div>
+        <div><label for="taTipo">Tipo</label>
+          <select id="taTipo">
+            <option value="examen">Examen</option><option value="repaso">Repaso</option>
+            <option value="lab">Práctica / laboratorio</option><option value="repeticion">Repetición</option>
+            <option value="otra">Otra</option>
+          </select></div>
+      </div>
+      <label for="taFecha">Fecha</label>
+      <input id="taFecha" type="date" required>
+      <div class="fila2">
+        <div><label for="taIni">Inicio</label><input id="taIni" type="time"></div>
+        <div><label for="taFin">Fin</label><input id="taFin" type="time"></div>
+      </div>
+      <p class="ayuda">Sin hora, aparece arriba del día. Las tareas no pueden pasar de las 20:00.</p>
+      <label class="fila"><input type="checkbox" class="marca" id="taHecha"> <span class="filaTexto">Completada</span></label>
+      <div class="botones">
+        <button type="button" class="boton secundario" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton">Guardar</button>
+      </div>
+      <div class="acciones"><button type="button" class="enlace peligro" id="btnBorrarTarea">Borrar tarea</button></div>
+    </form>
+  </dialog>
+
+  <!-- ============ VENTANA: EVENTO ============ -->
+  <dialog id="dlgEvento">
+    <form id="formEvento">
+      <h3 id="evTituloDlg">Evento</h3>
+      <label for="evTitulo">Título</label>
+      <input id="evTitulo" type="text" autocomplete="off" required>
+      <label for="evFecha">Fecha</label>
+      <input id="evFecha" type="date" required>
+      <label class="fila"><input type="checkbox" class="marca" id="evTodoDia"> <span class="filaTexto">Todo el día (ese día no se planifica nada)</span></label>
+      <div class="fila2" id="evHoras">
+        <div><label for="evIni">Inicio</label><input id="evIni" type="time"></div>
+        <div><label for="evFin">Fin</label><input id="evFin" type="time"></div>
+      </div>
+      <label for="evColor">Color</label>
+      <input id="evColor" type="color" value="#ff9f0a">
+      <label for="evNota">Nota</label>
+      <input id="evNota" type="text" autocomplete="off">
+      <label class="fila"><input type="checkbox" class="marca" id="evSemanal"> <span class="filaTexto">Repetir cada semana</span></label>
+      <div id="evHastaCaja"><label for="evHasta">Hasta (incluido)</label><input id="evHasta" type="date"></div>
+      <div class="botones">
+        <button type="button" class="boton secundario" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton">Guardar</button>
+      </div>
+      <div class="acciones"><button type="button" class="enlace peligro" id="btnBorrarEvento">Borrar evento</button></div>
+    </form>
+  </dialog>
+
+  <!-- ============ VENTANA: SESIÓN DE ACADEMIA ============ -->
+  <dialog id="dlgSesion">
+    <form id="formSesion">
+      <h3 id="seTituloDlg">Sesión de academia</h3>
+      <div class="fila2">
+        <div><label for="seAsig">Asignatura</label><select id="seAsig"></select></div>
+        <div><label for="seTipo">Tipo</label>
+          <select id="seTipo"><option value="teoria">Teoría</option><option value="lab">Laboratorio</option></select></div>
+      </div>
+      <label for="seNombre">Nombre (opcional)</label>
+      <input id="seNombre" type="text" autocomplete="off" placeholder="Intensivo 3, Prácticas 2…">
+      <label for="seFecha">Fecha</label>
+      <input id="seFecha" type="date" required>
+      <label class="fila"><input type="checkbox" class="marca" id="seSinHora"> <span class="filaTexto">Sin hora (solo «clase ese día»)</span></label>
+      <div class="fila2" id="seHoras">
+        <div><label for="seIni">Inicio</label><input id="seIni" type="time"></div>
+        <div><label for="seFin">Fin</label><input id="seFin" type="time"></div>
+      </div>
+      <label for="seExamen">Examen que se corrige</label>
+      <input id="seExamen" type="text" autocomplete="off" list="dlExamenes" placeholder="Vacío = por asignar">
+      <datalist id="dlExamenes"></datalist>
+      <label class="fila"><input type="checkbox" class="marca" id="seParcial"> <span class="filaTexto">Solo algunos problemas (parcial, más corto)</span></label>
+      <label for="seNota">Nota</label>
+      <input id="seNota" type="text" autocomplete="off" placeholder="Ej.: solo P3 y P4">
+      <label class="fila"><input type="checkbox" class="marca" id="seInfo"> <span class="filaTexto">Solo informativa (no crea tareas)</span></label>
+      <div class="botones">
+        <button type="button" class="boton secundario" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton">Guardar</button>
+      </div>
+      <div class="acciones"><button type="button" class="enlace peligro" id="btnBorrarSesion">Borrar sesión</button></div>
+    </form>
+  </dialog>
+
+  <!-- ============ VENTANA: PEGAR SESIONES ============ -->
+  <dialog id="dlgPegar">
+    <h3>Añadir varias sesiones</h3>
+    <p class="ayuda">Una sesión por línea, columnas separadas por punto y coma, tabulador o coma:<br>
+      <code>fecha;inicio;fin;asignatura;tipo;examen;nota</code><br>
+      Ej.: <code>05/01/2027;09:00;11:30;RM;teoría;Tardor 24/25;</code><br>
+      Asignatura: RM, ME, Optisim u OiG. Tipo: teoría o laboratorio. Inicio y fin pueden quedar vacíos.</p>
+    <textarea id="pgTexto" rows="7" class="campo"></textarea>
+    <button type="button" class="boton secundario" id="btnPgArchivo">Elegir archivo CSV…</button>
+    <input type="file" id="pgArchivo" accept=".csv,.txt,text/csv,text/plain" hidden>
+    <p class="ayuda" id="pgResumen"></p>
+    <div class="botones">
+      <button type="button" class="boton secundario" data-cerrar>Cancelar</button>
+      <button type="button" class="boton" id="btnPgImportar">Añadir</button>
+    </div>
+  </dialog>
+
+  <!-- ============ VENTANA: EXAMEN ============ -->
+  <dialog id="dlgExamen">
+    <form id="formExamen">
+      <h3 id="exTituloDlg">Examen</h3>
+      <div class="fila2">
+        <div><label for="exAsig">Asignatura</label><select id="exAsig"></select></div>
+        <div><label for="exTipo">Tipo</label>
+          <select id="exTipo"><option value="teoria">Teoría</option><option value="lab">Laboratorio</option></select></div>
+      </div>
+      <label for="exNombre">Nombre</label>
+      <input id="exNombre" type="text" autocomplete="off" required placeholder="Gener '25">
+      <div class="fila2">
+        <div><label for="exDur">Duración (h)</label><input id="exDur" type="number" step="0.5" min="0.5" max="6" inputmode="decimal"></div>
+        <div><label for="exEstado">Estado</label>
+          <select id="exEstado"><option value="pendiente">Pendiente</option><option value="hecho">Hecho</option><option value="corregido">Corregido</option></select></div>
+      </div>
+      <label class="fila"><input type="checkbox" class="marca" id="exParcial"> <span class="filaTexto">Parcial (solo algunos problemas)</span></label>
+      <label class="fila"><input type="checkbox" class="marca" id="exDudas"> <span class="filaTexto">Con dudas / fallos (repetir al final)</span></label>
+      <label for="exNota">Errores / notas</label>
+      <textarea id="exNota" rows="3" class="campo"></textarea>
+      <p class="ayuda" id="exVinculo"></p>
+      <div class="botones">
+        <button type="button" class="boton secundario" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton">Guardar</button>
+      </div>
+      <div class="acciones"><button type="button" class="enlace peligro" id="btnBorrarExamen">Borrar examen</button></div>
+    </form>
+  </dialog>
+
+  <!-- ============ VENTANA: DETALLE (sesión o final) ============ -->
+  <dialog id="dlgDetalle">
+    <h3 id="deTitulo"></h3>
+    <p class="sub" id="deFecha"></p>
+    <p id="deTexto"></p>
+    <button type="button" class="boton" id="btnDeEditar" hidden>Editar</button>
+    <button type="button" class="boton secundario" data-cerrar>Cerrar</button>
+  </dialog>
+
+  <script src="logic.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
