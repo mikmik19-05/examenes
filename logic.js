@@ -117,7 +117,7 @@ function ajustesPorDefecto() {
 }
 
 function datosIniciales() {
-  const d = { version: 1, ajustes: ajustesPorDefecto(), sesiones: [], examenes: [], tareas: [], eventos: [], descartadas: [], avisosPlan: [] };
+  const d = { version: 2, ajustes: ajustesPorDefecto(), sesiones: [], examenes: [], tareas: [], eventos: [], descartadas: [], avisosPlan: [] };
   const ex = (id, asig, nombre, parcial, nota) => {
     d.examenes.push({ id, asig, nombre, tipo: 'teoria', parcial: !!parcial, durMin: parcial ? 120 : 240,
                       estado: 'pendiente', dudas: false, notaErrores: nota || '' });
@@ -127,11 +127,11 @@ function datosIniciales() {
 
   // Màquines Elèctriques (duración por defecto 2 h 30, editable)
   ses({ id: 's-me-1', asig: 'ME', nombre: 'Clase', fecha: '2026-12-22', ini: '10:00', fin: '12:30', examenId: ex('x-me-g25', 'ME', "Gener '25"), nota: 'Una sola sesión.' });
-  ses({ id: 's-me-2', asig: 'ME', nombre: 'Clase', fecha: '2026-12-27', ini: '11:45', fin: '14:15', examenId: ex('x-me-j25', 'ME', "Juny '25") });
-  ses({ id: 's-me-3', asig: 'ME', nombre: 'Clase', fecha: '2027-01-02', ini: '11:45', fin: '14:15', examenId: ex('x-me-r25', 'ME', "Reava. '25", true), nota: 'Solo se corrigen P3 y P4.' });
-  ses({ id: 's-me-4', asig: 'ME', nombre: 'Clase', fecha: '2027-01-03', ini: '11:45', fin: '14:15', examenId: ex('x-me-g26', 'ME', "Gener '26") });
-  ses({ id: 's-me-5', asig: 'ME', nombre: 'Clase', fecha: '2027-01-08', ini: '11:45', fin: '14:15', examenId: ex('x-me-j26', 'ME', "Juny '26") });
-  ses({ id: 's-me-6', asig: 'ME', nombre: 'Clase', fecha: '2027-01-09', ini: '11:45', fin: '14:15', examenId: ex('x-me-r26', 'ME', "Reava. '26", true), nota: 'Solo se corrigen P3 y P4.' });
+  ses({ id: 's-me-2', asig: 'ME', nombre: 'Intensivo 1', fecha: '2026-12-27', ini: '11:45', fin: '14:15', examenId: ex('x-me-j25', 'ME', "Juny '25") });
+  ses({ id: 's-me-3', asig: 'ME', nombre: 'Intensivo 2', fecha: '2027-01-02', ini: '11:45', fin: '14:15', examenId: ex('x-me-r25', 'ME', "Reava. '25", true), nota: 'Solo se corrigen P3 y P4.' });
+  ses({ id: 's-me-4', asig: 'ME', nombre: 'Intensivo 3', fecha: '2027-01-03', ini: '11:45', fin: '14:15', examenId: ex('x-me-g26', 'ME', "Gener '26") });
+  ses({ id: 's-me-5', asig: 'ME', nombre: 'Intensivo 4', fecha: '2027-01-08', ini: '11:45', fin: '14:15', examenId: ex('x-me-j26', 'ME', "Juny '26") });
+  ses({ id: 's-me-6', asig: 'ME', nombre: 'Intensivo 5', fecha: '2027-01-09', ini: '11:45', fin: '14:15', examenId: ex('x-me-r26', 'ME', "Reava. '26", true), nota: 'Solo se corrigen P3 y P4.' });
 
   // Optisim (profesor Ricard N.): examen aún por asignar
   ses({ id: 's-opt-i1', asig: 'OPT', nombre: 'Intensivo 1', fecha: '2026-12-22', ini: '15:15', fin: '17:15' });
@@ -144,15 +144,14 @@ function datosIniciales() {
   ses({ id: 's-opt-i5', asig: 'OPT', nombre: 'Intensivo 5', fecha: '2027-01-12', ini: '18:00', fin: '20:30' });
 
   // Resistència de Materials
-  ses({ id: 's-rm-1', asig: 'RM', nombre: 'Intensivo 1', fecha: '2026-12-11', informativa: true, examenId: ex('x-rm-t2122', 'RM', 'Tardor 21/22') });
-  ses({ id: 's-rm-2', asig: 'RM', nombre: 'Intensivo 2', fecha: '2026-12-14', informativa: true, examenId: ex('x-rm-t2223', 'RM', 'Tardor 22/23') });
-  ses({ id: 's-rm-3', asig: 'RM', nombre: 'Intensivo 3', fecha: '2026-12-18', informativa: true, examenId: ex('x-rm-p2223', 'RM', 'Primavera 22/23') });
-  ses({ id: 's-rm-4', asig: 'RM', nombre: 'Intensivo 4', fecha: '2026-12-21', informativa: true, examenId: ex('x-rm-t2324', 'RM', 'Tardor 23/24') });
-  ses({ id: 's-rm-5', asig: 'RM', nombre: 'Intensivo 5', fecha: '2026-12-23', examenId: ex('x-rm-p2324', 'RM', 'Primavera 23/24') });
-  ses({ id: 's-rm-6', asig: 'RM', nombre: 'Intensivo 6', fecha: '2026-12-29', examenId: ex('x-rm-t2425', 'RM', 'Tardor 24/25') });
-  ses({ id: 's-rm-7', asig: 'RM', nombre: 'Intensivo 7', fecha: '2027-01-03', ini: '15:15', fin: '17:45', examenId: ex('x-rm-p2425', 'RM', 'Primavera 24/25') });
-  ses({ id: 's-rm-8', asig: 'RM', nombre: 'Intensivo 8', fecha: '2027-01-04', ini: '18:00', fin: '20:30', examenId: ex('x-rm-t2526', 'RM', 'Tardor 25/26') });
-  ses({ id: 's-rm-x', asig: 'RM', nombre: 'Casilla sin texto', fecha: '2027-01-05', informativa: true, nota: 'Pendiente de confirmar en el calendario de la academia.' });
+  ses({ id: 's-rm-1', asig: 'RM', nombre: 'Intensivo 1', fecha: '2026-12-11', ini: '12:15', fin: '14:15', informativa: true, examenId: ex('x-rm-t2122', 'RM', 'Tardor 21/22') });
+  ses({ id: 's-rm-2', asig: 'RM', nombre: 'Intensivo 2', fecha: '2026-12-14', informativa: true, nota: 'En la clase regular.', examenId: ex('x-rm-t2223', 'RM', 'Tardor 22/23') });
+  ses({ id: 's-rm-3', asig: 'RM', nombre: 'Intensivo 3', fecha: '2026-12-18', ini: '12:15', fin: '14:15', informativa: true, examenId: ex('x-rm-p2223', 'RM', 'Primavera 22/23') });
+  ses({ id: 's-rm-4', asig: 'RM', nombre: 'Intensivo 4', fecha: '2026-12-21', informativa: true, nota: 'En la clase regular.', examenId: ex('x-rm-t2324', 'RM', 'Tardor 23/24') });
+  ses({ id: 's-rm-5', asig: 'RM', nombre: 'Intensivo 5', fecha: '2026-12-23', ini: '15:15', fin: '17:45', examenId: ex('x-rm-p2324', 'RM', 'Primavera 23/24') });
+  ses({ id: 's-rm-6', asig: 'RM', nombre: 'Intensivo 6', fecha: '2026-12-29', ini: '09:00', fin: '11:30', examenId: ex('x-rm-t2425', 'RM', 'Tardor 24/25') });
+  ses({ id: 's-rm-7', asig: 'RM', nombre: 'Intensivo 7', fecha: '2027-01-03', ini: '18:00', fin: '20:30', examenId: ex('x-rm-p2425', 'RM', 'Primavera 24/25') });
+  ses({ id: 's-rm-8', asig: 'RM', nombre: 'Intensivo 8', fecha: '2027-01-04', ini: '09:00', fin: '11:30', examenId: ex('x-rm-t2526', 'RM', 'Tardor 25/26') });
 
   // OiG: examen de prácticas (solo informativo)
   d.eventos.push({ id: 'e-oig-prac', titulo: 'OiG: examen de prácticas', fecha: '2026-12-21', todoDia: false,
@@ -167,7 +166,7 @@ function datosIniciales() {
     ['2026-12-28', '15:30', '17:30', 'OiG: repaso del tema 3 (gestión de proyectos)'],
     ['2027-01-02', '15:30', '18:30', 'OiG: primer final completo en 3 h (2023 o 2024)', 'examen'],
     ['2027-01-02', '18:45', '19:45', 'OiG: corrección del final'],
-    ['2027-01-03', '18:00', '19:45', 'OiG: tema 8 (Toyota y lean, push y pull, mejora continua frente a reingeniería)'],
+    ['2027-01-03', '15:30', '17:15', 'OiG: tema 8 (Toyota y lean, push y pull, mejora continua frente a reingeniería)'],
     ['2027-01-08', '15:30', '18:30', 'OiG: final de 2024 en 3 h', 'examen'],
     ['2027-01-08', '18:45', '19:45', 'OiG: corrección y repaso de fallos'],
     ['2027-01-10', '15:30', '18:30', 'OiG: final de 2025 en 3 h', 'examen'],
@@ -189,6 +188,21 @@ function datosIniciales() {
   return d;
 }
 
+// Datos guardados con la versión 1: aplica el horario oficial de intensivos de la academia
+// sin tocar marcas, exámenes asignados ni lo demás que haya editado el usuario.
+function migrarHorarioOficial(r, base) {
+  const oficial = new Map(base.sesiones.map(s => [s.id, s]));
+  r.sesiones = r.sesiones.filter(s => !(s.id === 's-rm-x' && s.nombre === 'Casilla sin texto')).map(s => {
+    const o = oficial.get(s.id);
+    if (!o) return s;
+    return Object.assign({}, s, { fecha: o.fecha, ini: o.ini, fin: o.fin, nota: s.nota || o.nota,
+                                  nombre: !s.nombre || s.nombre === 'Clase' ? o.nombre : s.nombre });
+  });
+  // RM pasa a ocupar el 03/01 de 18:00 a 20:30: el tema 8 de OiG se adelanta al hueco de la tarde
+  r.tareas = r.tareas.map(t => t.id === 'oig-8' && !t.hecha && t.fecha === '2027-01-03' && t.ini === '18:00'
+    ? Object.assign({}, t, { ini: '15:30', fin: '17:15' }) : t);
+}
+
 // Completa datos antiguos o importados con los campos que falten
 function normalizar(d) {
   const base = datosIniciales();
@@ -196,6 +210,8 @@ function normalizar(d) {
   r.ajustes = Object.assign(ajustesPorDefecto(), d.ajustes || {});
   r.ajustes.proporcion = Object.assign(ajustesPorDefecto().proporcion, (d.ajustes || {}).proporcion || {});
   for (const k of ['sesiones', 'examenes', 'tareas', 'eventos', 'descartadas', 'avisosPlan']) if (!Array.isArray(r[k])) r[k] = [];
+  if ((d.version || 1) < 2) migrarHorarioOficial(r, base);
+  r.version = base.version;
   return r;
 }
 

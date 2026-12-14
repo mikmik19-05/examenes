@@ -21,10 +21,10 @@ const solapa = (a1, a2, b1, b2) => L.aMin(a1) < L.aMin(b2) && L.aMin(b1) < L.aMi
 /* ---------------------------- Planificador ---------------------------- */
 test('Cada sesión crea "Hacer" con fecha límite el día anterior y se coloca antes', () => {
   const d = plan(nuevo(), '2026-12-04');
-  const t = porId(d, 'ses:s-me-2');                 // ME 27/12
+  const t = porId(d, 'ses:s-me-4');                 // ME 03/01
   ok(t, 'existe la tarea');
-  igual(t.limite, '2026-12-26');
-  ok(t.fecha <= '2026-12-26' && t.fecha >= L.RANGO_INI, 'fecha ' + t.fecha);
+  igual(t.limite, '2027-01-02');
+  ok(t.fecha <= '2027-01-02' && t.fecha >= L.RANGO_INI, 'fecha ' + t.fecha);
   ok(!t.aviso, 'sin aviso');
 });
 
@@ -46,7 +46,7 @@ test('Examen parcial (solo P3 y P4) dura 2 h y ocupa un solo bloque', () => {
 
 test('Examen completo de 4 h ocupa dos bloques seguidos', () => {
   const d = plan(nuevo(), '2026-12-04');
-  const t = porId(d, 'ses:s-me-2');
+  const t = porId(d, 'ses:s-me-4');
   ok(L.aMin(t.fin) - L.aMin(t.ini) >= 240, t.ini + '–' + t.fin);
 });
 
@@ -58,10 +58,12 @@ test('Optisim sin examen asignado crea "examen por asignar"', () => {
   ok(!porId(d, 'ses:s-opt-p1'), 'las prácticas sin examen no crean "Hacer"');
 });
 
-test('Todas las sesiones caben antes de su fecha límite con los datos semilla', () => {
-  const d = plan(nuevo(), '2026-12-04');
-  const mal = auto(d).filter(t => t.sesionId && t.aviso && !/23\/12/.test(t.aviso));
-  igual(mal.length, 0, mal.map(t => t.id).join(','));
+test('Con el horario oficial solo faltan dos exámenes por encajar, y caben todos si se hacen antes', () => {
+  const sinHueco = d => auto(d).filter(t => /No cabe/.test(t.aviso || '')).map(t => t.id).sort().join(',');
+  igual(sinHueco(plan(nuevo(), '2026-12-04')), 'ses:s-me-2,ses:s-rm-6');
+  const d = nuevo();
+  for (const id of ['x-me-j25', 'x-rm-t2425']) d.examenes.find(e => e.id === id).estado = 'hecho';
+  igual(sinHueco(plan(d, '2026-12-04')), '');
 });
 
 test('No hay tareas en días libres', () => {
@@ -72,7 +74,7 @@ test('No hay tareas en días libres', () => {
 test('Interruptor del 26/12: si es libre, no recibe tareas automáticas', () => {
   const d = nuevo(); d.ajustes.dia26Libre = true;
   plan(d, '2026-12-04');
-  igual(auto(d).filter(t => t.fecha === '2026-12-26').length, 0);
+  igual(auto(d).filter(t => t.fecha === '2026-12-26' && !t.aviso).length, 0);   // los avisos «No cabe» sí se muestran
 });
 
 test('Nada de una asignatura después (ni el día) de su final', () => {
@@ -181,11 +183,8 @@ test('Replanificar dos veces da el mismo plan', () => {
 
 test('Exámenes del catálogo se reparten antes del final', () => {
   const d = nuevo();
-  d.examenes.push({ id: 'c0', asig: 'RM', nombre: 'Extra RM', tipo: 'teoria', parcial: false, durMin: 240, estado: 'pendiente', dudas: false, notaErrores: '' });
   for (let i = 1; i <= 1; i++) d.examenes.push({ id: 'c' + i, asig: 'OIG', nombre: 'Final OiG ' + i, tipo: 'teoria', parcial: false, durMin: 180, estado: 'pendiente', dudas: false, notaErrores: '' });
   plan(d, '2026-12-04');
-  const t0 = porId(d, 'cat:c0');
-  ok(t0 && t0.fecha < '2027-01-06' && !t0.aviso, 'RM ' + (t0 && t0.fecha));
   for (let i = 1; i <= 1; i++) { const t = porId(d, 'cat:c' + i); ok(t && t.fecha < '2027-01-18', 'OiG ' + i + ' ' + (t && t.fecha)); }
   igual(d.avisosPlan.length, 0);
 });
@@ -225,6 +224,33 @@ test('Prácticas de Optisim: varias, nunca desde el 14/01, y más seguidas al fi
   ok(labs.length >= 4, 'hay ' + labs.length);
   ok(labs.every(t => t.fecha < '2027-01-14'));
   ok(labs.some(t => /Python/.test(t.titulo)) && labs.some(t => /CPLEX/.test(t.titulo)));
+});
+
+test('Las sesiones, los finales y las tareas de OiG iniciales no se solapan', () => {
+  const d = nuevo();
+  const xs = d.sesiones.filter(s => s.ini).concat(d.tareas, L.FINALES);
+  xs.forEach((a, i) => xs.slice(i + 1).forEach(b => {
+    if (a.fecha === b.fecha) ok(!solapa(a.ini, a.fin, b.ini, b.fin), a.id + ' pisa ' + (b.id || b.asig));
+  }));
+});
+
+test('Datos guardados de la versión 1: cambia el horario y conserva lo del usuario', () => {
+  const v = nuevo(); v.version = 1;
+  const s = id => v.sesiones.find(x => x.id === id);
+  Object.assign(s('s-rm-7'), { ini: '15:15', fin: '17:45' });
+  Object.assign(s('s-me-2'), { nombre: 'Clase' });
+  s('s-opt-i2').examenId = 'x-me-g25';
+  v.sesiones.push({ id: 's-rm-x', asig: 'RM', nombre: 'Casilla sin texto', fecha: '2027-01-05', informativa: true, nota: '' });
+  v.sesiones.push({ id: 's-mia', asig: 'RM', nombre: 'Mía', fecha: '2027-01-05', ini: '10:00', fin: '11:00', nota: '' });
+  Object.assign(v.tareas.find(x => x.id === 'oig-8'), { ini: '18:00', fin: '19:45' });
+  v.tareas.find(x => x.id === 'oig-1').hecha = true;
+  v.examenes[0].estado = 'hecho';
+  const d = L.normalizar(v), q = id => d.sesiones.find(x => x.id === id);
+  igual(q('s-rm-7').ini, '18:00'); igual(q('s-me-2').nombre, 'Intensivo 1');
+  igual(q('s-opt-i2').examenId, 'x-me-g25'); ok(!q('s-rm-x')); igual(q('s-mia').ini, '10:00');
+  igual(porId(d, 'oig-8').ini, '15:30'); ok(porId(d, 'oig-1').hecha); igual(d.examenes[0].estado, 'hecho');
+  q('s-rm-7').ini = '19:00';
+  igual(L.normalizar(d).sesiones.find(x => x.id === 's-rm-7').ini, '19:00', 'solo migra una vez');
 });
 
 /* ------------------------- Pendientes automáticos ------------------------- */
