@@ -2,7 +2,7 @@
 /* =====================================================================
    INTERFAZ. La lógica del plan está en logic.js (window.Planificador).
    ===================================================================== */
-const VERSION = '1.2';   // debe coincidir con version.txt; sube con cada cambio
+const VERSION = '1.3';   // debe coincidir con version.txt; sube con cada cambio
 const L = window.Planificador;
 const CLAVE = 'planificador-examenes-v1';
 const CLAVE_ANTERIOR = 'planificador-examenes-anterior';
@@ -68,12 +68,14 @@ $('cuentas').addEventListener('click', e => {
   cursor = b.dataset.fecha; vista = 'dia'; pintarVista();
 });
 
+// Hay exámenes con el mismo nombre en varias asignaturas (Gener '25 en ME y en Optisim)
+const tituloConAsig = t => (t.sesionId || t.examenId ? corto(t.asig) + ' · ' : '') + L.tituloTarea(t, datos);
 function listaAvisos() {
   const r = [];
   for (const t of datos.tareas) {
     if (t.hecha) continue;
-    if (t.aviso) r.push({ fecha: t.fecha, texto: L.tituloTarea(t, datos) + ' — ' + t.aviso });
-    else if (t.caducada) r.push({ fecha: t.fecha, texto: L.tituloTarea(t, datos) + ' — no se hizo a tiempo y ya no se puede mover (' + L.fmtCorta(t.fecha) + ')' });
+    if (t.aviso) r.push({ fecha: t.fecha, texto: tituloConAsig(t) + ' — ' + t.aviso });
+    else if (t.caducada) r.push({ fecha: t.fecha, texto: tituloConAsig(t) + ' — no se hizo a tiempo y ya no se puede mover (' + L.fmtCorta(t.fecha) + ')' });
   }
   for (const a of datos.avisosPlan || []) r.push({ fecha: null, texto: a });
   return r;
@@ -193,7 +195,7 @@ function htmlMini(it) {
     const rojo = !o.hecha && (o.aviso || o.caducada);
     return '<div class="mini' + (o.hecha ? ' hecha' : '') + (o.tipo === 'sugerencia' ? ' sug' : '') + (rojo ? ' rojo' : '') + '" style="--c:' + color(o.asig) + '" data-tarea="' + esc(o.id) + '">' +
       '<input type="checkbox" class="marca" data-check="' + esc(o.id) + '"' + (o.hecha ? ' checked' : '') + ' aria-label="Completada">' +
-      '<span class="h">' + (o.desde && !o.ini ? 'pend.' : (o.ini || '')) + '</span><span class="p"></span><span class="x">' + esc(L.tituloTarea(o, datos)) + '</span></div>';
+      '<span class="h">' + (o.desde && !o.ini ? 'pend.' : (o.ini || '')) + '</span><span class="p"></span><span class="x">' + esc(tituloConAsig(o)) + '</span></div>';
   }
   let txt, c;
   if (it.k === 'final') { txt = '🎯 FINAL ' + corto(o.asig); c = color(o.asig); return '<div class="mini fin" style="--c:' + c + '"><span class="h">' + o.ini + '</span><span class="p"></span><span class="x">' + esc(txt) + '</span></div>'; }
