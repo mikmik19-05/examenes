@@ -2,7 +2,7 @@
 /* =====================================================================
    INTERFAZ. La lógica del plan está en logic.js (window.Planificador).
    ===================================================================== */
-const VERSION = '1.3';   // debe coincidir con version.txt; sube con cada cambio
+const VERSION = '1.4';   // debe coincidir con version.txt; sube con cada cambio
 const L = window.Planificador;
 const CLAVE = 'planificador-examenes-v1';
 const CLAVE_ANTERIOR = 'planificador-examenes-anterior';
@@ -819,6 +819,8 @@ async function comprobarVersion() {
 $('btnActualizar').addEventListener('click', async () => {
   $('btnActualizar').textContent = 'Actualizando…';
   try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) await reg.update(); } catch (e) {}
+  // GitHub Pages deja los archivos 10 min en la caché del navegador: se renuevan antes de recargar
+  try { await Promise.all(['./', 'index.html', 'app.css', 'logic.js', 'app.js'].map(f => fetch(f, { cache: 'reload' }))); } catch (e) {}
   location.reload();
 });
 
