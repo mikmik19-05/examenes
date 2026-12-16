@@ -117,7 +117,7 @@ function ajustesPorDefecto() {
 }
 
 function datosIniciales() {
-  const d = { version: 2, ajustes: ajustesPorDefecto(), sesiones: [], examenes: [], tareas: [], eventos: [], descartadas: [], avisosPlan: [] };
+  const d = { version: 3, ajustes: ajustesPorDefecto(), sesiones: [], examenes: [], tareas: [], eventos: [], descartadas: [], avisosPlan: [] };
   const ex = (id, asig, nombre, parcial, nota) => {
     d.examenes.push({ id, asig, nombre, tipo: 'teoria', parcial: !!parcial, durMin: parcial ? 120 : 240,
                       estado: 'pendiente', dudas: false, notaErrores: nota || '' });
@@ -133,15 +133,15 @@ function datosIniciales() {
   ses({ id: 's-me-5', asig: 'ME', nombre: 'Intensivo 4', fecha: '2027-01-08', ini: '11:45', fin: '14:15', examenId: ex('x-me-j26', 'ME', "Juny '26") });
   ses({ id: 's-me-6', asig: 'ME', nombre: 'Intensivo 5', fecha: '2027-01-09', ini: '11:45', fin: '14:15', examenId: ex('x-me-r26', 'ME', "Reava. '26", true), nota: 'Solo se corrigen P3 y P4.' });
 
-  // Optisim (profesor Ricard N.): examen aún por asignar
-  ses({ id: 's-opt-i1', asig: 'OPT', nombre: 'Intensivo 1', fecha: '2026-12-22', ini: '15:15', fin: '17:15' });
-  ses({ id: 's-opt-i2', asig: 'OPT', nombre: 'Intensivo 2', fecha: '2027-01-03', ini: '09:00', fin: '11:30' });
-  ses({ id: 's-opt-i3', asig: 'OPT', nombre: 'Intensivo 3', fecha: '2027-01-04', ini: '15:15', fin: '17:45' });
-  ses({ id: 's-opt-i4', asig: 'OPT', nombre: 'Intensivo 4', fecha: '2027-01-09', ini: '09:00', fin: '11:30' });
+  // Optisim (profesor Ricard N.)
+  ses({ id: 's-opt-i1', asig: 'OPT', nombre: 'Intensivo 1', fecha: '2026-12-22', ini: '15:15', fin: '17:15', examenId: ex('x-opt-j24', 'OPT', "Juny '24") });
+  ses({ id: 's-opt-i2', asig: 'OPT', nombre: 'Intensivo 2', fecha: '2027-01-03', ini: '09:00', fin: '11:30', examenId: ex('x-opt-g25', 'OPT', "Gener '25") });
+  ses({ id: 's-opt-i3', asig: 'OPT', nombre: 'Intensivo 3', fecha: '2027-01-04', ini: '15:15', fin: '17:45', examenId: ex('x-opt-j25', 'OPT', "Juny '25") });
+  ses({ id: 's-opt-i4', asig: 'OPT', nombre: 'Intensivo 4', fecha: '2027-01-09', ini: '09:00', fin: '11:30', examenId: ex('x-opt-g26', 'OPT', "Gener '26") });
   ses({ id: 's-opt-p1', asig: 'OPT', nombre: 'Prácticas 1', fecha: '2027-01-09', ini: '15:15', fin: '17:45', tipo: 'lab', nota: 'En el ordenador.' });
   ses({ id: 's-opt-p2', asig: 'OPT', nombre: 'Prácticas 2', fecha: '2027-01-10', ini: '11:45', fin: '14:15', tipo: 'lab', nota: 'En el ordenador.' });
   ses({ id: 's-opt-p3', asig: 'OPT', nombre: 'Prácticas 3', fecha: '2027-01-12', ini: '15:15', fin: '17:45', tipo: 'lab', nota: 'En el ordenador.' });
-  ses({ id: 's-opt-i5', asig: 'OPT', nombre: 'Intensivo 5', fecha: '2027-01-12', ini: '18:00', fin: '20:30' });
+  ses({ id: 's-opt-i5', asig: 'OPT', nombre: 'Intensivo 5', fecha: '2027-01-12', ini: '18:00', fin: '20:30', examenId: ex('x-opt-j26', 'OPT', "Juny '26") });
 
   // Resistència de Materials
   ses({ id: 's-rm-1', asig: 'RM', nombre: 'Intensivo 1', fecha: '2026-12-11', ini: '12:15', fin: '14:15', informativa: true, examenId: ex('x-rm-t2122', 'RM', 'Tardor 21/22') });
@@ -203,6 +203,23 @@ function migrarHorarioOficial(r, base) {
     ? Object.assign({}, t, { ini: '15:30', fin: '17:15' }) : t);
 }
 
+// Datos anteriores a la versión 3: asigna a los intensivos de Optisim el examen que corrigen.
+// Respeta el que ya haya puesto el usuario y reutiliza el examen si ya existía con ese nombre.
+function migrarExamenesOptisim(r, base) {
+  const clave = n => n.toLowerCase().replace(/^final\s+/, '').replace(/20(?=\d\d$)/, '').replace(/[^a-z0-9]/g, '');
+  for (const o of base.sesiones.filter(x => x.asig === 'OPT' && x.examenId)) {
+    const s = r.sesiones.find(x => x.id === o.id);
+    if (!s || s.examenId) continue;
+    const nuevo = base.examenes.find(e => e.id === o.examenId);
+    let e = r.examenes.find(x => x.asig === 'OPT' && clave(x.nombre) === clave(nuevo.nombre));
+    if (!e) { e = nuevo; r.examenes.push(e); }
+    s.examenId = e.id;
+    const t = r.tareas.find(x => x.id === 'ses:' + s.id);
+    if (t) t.examenId = e.id;
+    if (t && t.hecha && e.estado === 'pendiente') e.estado = 'hecho';
+  }
+}
+
 // Completa datos antiguos o importados con los campos que falten
 function normalizar(d) {
   const base = datosIniciales();
@@ -211,6 +228,7 @@ function normalizar(d) {
   r.ajustes.proporcion = Object.assign(ajustesPorDefecto().proporcion, (d.ajustes || {}).proporcion || {});
   for (const k of ['sesiones', 'examenes', 'tareas', 'eventos', 'descartadas', 'avisosPlan']) if (!Array.isArray(r[k])) r[k] = [];
   if ((d.version || 1) < 2) migrarHorarioOficial(r, base);
+  if ((d.version || 1) < 3) migrarExamenesOptisim(r, base);
   r.version = base.version;
   return r;
 }

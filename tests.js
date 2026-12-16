@@ -51,7 +51,9 @@ test('Examen completo de 4 h ocupa dos bloques seguidos', () => {
 });
 
 test('Optisim sin examen asignado crea "examen por asignar"', () => {
-  const d = plan(nuevo(), '2026-12-04');
+  const d = nuevo();
+  d.sesiones.find(s => s.id === 's-opt-i3').examenId = null;
+  plan(d, '2026-12-04');
   const t = porId(d, 'ses:s-opt-i3');
   ok(t, 'existe');
   igual(L.tituloTarea(t, d), 'Hacer: examen por asignar');
@@ -251,6 +253,23 @@ test('Datos guardados de la versión 1: cambia el horario y conserva lo del usua
   igual(porId(d, 'oig-8').ini, '15:30'); ok(porId(d, 'oig-1').hecha); igual(d.examenes[0].estado, 'hecho');
   q('s-rm-7').ini = '19:00';
   igual(L.normalizar(d).sesiones.find(x => x.id === 's-rm-7').ini, '19:00', 'solo migra una vez');
+});
+
+test('Datos guardados de la versión 2: asigna los exámenes de Optisim sin pisar lo del usuario', () => {
+  const v = nuevo(); v.version = 2;
+  v.examenes = v.examenes.filter(e => e.asig !== 'OPT');
+  v.sesiones.forEach(s => { if (s.asig === 'OPT') s.examenId = null; });
+  const s = id => v.sesiones.find(x => x.id === id);
+  v.examenes.push(Object.assign({}, v.examenes[0], { id: 'mio', asig: 'OPT', nombre: 'Final Gener 2025' }));
+  v.examenes.push(Object.assign({}, v.examenes[0], { id: 'otro', asig: 'OPT', nombre: 'Otro' }));
+  s('s-opt-i4').examenId = 'otro';
+  v.tareas.push({ id: 'ses:s-opt-i1', sesionId: 's-opt-i1', examenId: null, asig: 'OPT', tipo: 'examen', fecha: '2026-12-16', origen: 'auto', hecha: true });
+  const d = L.normalizar(v), q = id => d.sesiones.find(x => x.id === id).examenId;
+  igual(q('s-opt-i1'), 'x-opt-j24'); igual(q('s-opt-i2'), 'mio', 'reutiliza'); igual(q('s-opt-i3'), 'x-opt-j25');
+  igual(q('s-opt-i4'), 'otro', 'respeta'); igual(q('s-opt-i5'), 'x-opt-j26');
+  igual(d.examenes.find(e => e.id === 'x-opt-j24').estado, 'hecho');
+  igual(d.examenes.filter(e => e.asig === 'OPT').length, 5, 'sin duplicados');
+  igual(L.tituloTarea(porId(plan(d, '2026-12-16'), 'ses:s-opt-i5'), d), "Hacer: Juny '26");
 });
 
 /* ------------------------- Pendientes automáticos ------------------------- */
