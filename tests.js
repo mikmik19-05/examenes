@@ -220,12 +220,21 @@ test('Repetición de exámenes con dudas solo después de la última sesión de 
   ok(t2 && t2.fecha > '2027-01-09' && t2.fecha < '2027-01-12', t2 && t2.fecha);
 });
 
-test('Prácticas de Optisim: varias, nunca desde el 14/01, y más seguidas al final', () => {
-  const d = plan(nuevo(), '2026-12-04');
+test('Python y CPLEX solo se practican después de la primera clase de laboratorio', () => {
+  const practicas = d => auto(d).filter(t => /Python|CPLEX/.test(t.titulo || ''));
+  const d = plan(nuevo(), '2026-12-16');
   const labs = d.tareas.filter(t => String(t.id).startsWith('lab:'));
-  ok(labs.length >= 4, 'hay ' + labs.length);
-  ok(labs.every(t => t.fecha < '2027-01-14'));
+  igual(labs.map(t => t.fecha + ' ' + t.ini).join(', '), '2027-01-09 17:45, 2027-01-10 09:30');
   ok(labs.some(t => /Python/.test(t.titulo)) && labs.some(t => /CPLEX/.test(t.titulo)));
+  ok(practicas(d).every(t => t.fecha + t.ini >= '2027-01-0917:45'), 'tampoco en sugerencias');
+  // Si la primera clase cambia de día, las prácticas la siguen; muchas sugerencias de Optisim tampoco las adelantan
+  const d2 = nuevo();
+  d2.sesiones.find(s => s.id === 's-opt-p1').fecha = '2027-01-02';
+  Object.assign(d2.ajustes.proporcion, { RM: 0, ME: 0, OIG: 0 });
+  d2.examenes.forEach(e => { e.estado = 'hecho'; });
+  plan(d2, '2026-12-16');
+  ok(practicas(d2).every(t => t.fecha + t.ini >= '2027-01-0217:45'), 'respeta la nueva fecha');
+  ok(practicas(d2).some(t => t.fecha < '2027-01-09'), 'y empiezan antes');
 });
 
 test('Las sesiones, los finales y las tareas de OiG iniciales no se solapan', () => {

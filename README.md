@@ -21,7 +21,7 @@ Aplicación web estática que te dice qué examen de años anteriores hacer cada
 
 1. Antes de cada sesión de academia pone «Hacer: <examen>». La fecha límite es el día anterior a la sesión (o los días de margen que pongas), y lo coloca lo más cerca posible de la sesión. Si la fecha límite cae antes del 23/12, sale en rojo con «hazlo antes del 23/12».
 2. Tras la última sesión de una asignatura, repite los problemas de los exámenes marcados con dudas (bloques de 2 h; también vale la víspera).
-3. Reserva prácticas de Optisim con Python y CPLEX: un bloque cada N días, y a diario los 5 días previos al final si hay hueco.
+3. Reserva prácticas de Optisim con Python y CPLEX, siempre después de la primera clase de laboratorio: un bloque cada N días, y a diario los 5 días previos al final si hay hueco.
 4. Reparte los exámenes del catálogo según lo cerca que esté cada final y la proporción que hayas puesto.
 5. Víspera de un final: solo repaso de ese final. Día de un final: tareas ligeras de la siguiente asignatura. El 12/01 no recibe nada.
 6. Los bloques que quedan libres se llenan con **sugerencias** (borde discontinuo). Son opcionales: márcalas si las haces.

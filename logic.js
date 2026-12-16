@@ -325,6 +325,15 @@ function ultimaSesion(datos, asig) {
   return u;
 }
 
+// Python y CPLEX no se pueden practicar hasta que acabe la primera clase de laboratorio de Optisim.
+// `desdeMin` es el minuto del día en que empezaría la práctica.
+function labDisponible(datos, dia, desdeMin) {
+  const p = datos.sesiones.filter(s => s.asig === 'OPT' && s.tipo === 'lab' && !s.informativa)
+    .sort((a, b) => (a.fecha + (a.fin || '99')).localeCompare(b.fecha + (b.fin || '99')))[0];
+  if (!p || dia > p.fecha) return true;
+  return dia === p.fecha && !!p.fin && desdeMin >= aMin(p.fin);
+}
+
 /* ===================================================================
    PENDIENTES AUTOMÁTICOS: lo no hecho de días pasados pasa al siguiente
    día de estudio válido (idempotente; recalcula aunque la app lleve días cerrada).
@@ -458,7 +467,7 @@ function planificar(datos, hoy) {
       const id = 'lab:' + d;
       if (ids.has(id) || descartadas.has(id)) { proximo = sumarDias(d, N); continue; }
       if (!apto(info[d], 'OPT', true)) continue;
-      const ops = opciones(hs[d], 90).filter(o => o.length === 1);
+      const ops = opciones(hs[d], 90).filter(o => o.length === 1 && labDisponible(datos, d, o[0].ini));
       if (!ops.length) continue;
       // Preferir un bloque "suelto" para no romper una pareja libre (donde cabría un examen de 4 h)
       const libres = hs[d].filter(h => !h.usado);
@@ -553,7 +562,10 @@ function planificar(datos, hoy) {
       h.usado = true;
       let fin = h.fin, titulo;
       if (par && cuenta[a] % 4 === 2) { sig.usado = true; fin = sig.fin; titulo = SUGERENCIA_EXAMEN[a]; }
-      else titulo = SUGERENCIAS[a][texto[a]++ % SUGERENCIAS[a].length];
+      else {
+        do titulo = SUGERENCIAS[a][texto[a]++ % SUGERENCIAS[a].length];
+        while (/Python|CPLEX/.test(titulo) && !labDisponible(datos, d, h.ini));
+      }
       cuenta[a]++; hoyUsadas[a] = true;
       const id = 'sug:' + d + ':' + h.i;
       if (ids.has(id) || descartadas.has(id)) continue;
