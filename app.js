@@ -2,7 +2,7 @@
 /* =====================================================================
    INTERFAZ. La lógica del plan está en logic.js (window.Planificador).
    ===================================================================== */
-const VERSION = '1.5';   // debe coincidir con version.txt; sube con cada cambio
+const VERSION = '1.6';   // debe coincidir con version.txt; sube con cada cambio
 const L = window.Planificador;
 const CLAVE = 'planificador-examenes-v1';
 const CLAVE_ANTERIOR = 'planificador-examenes-anterior';
@@ -18,6 +18,7 @@ function cargar() {
 }
 let datos = cargar();
 let hoy = L.hoyMadrid();
+let ahora = L.minutoMadrid();
 let vista = 'dia';
 let cursor = (hoy >= L.RANGO_INI && hoy <= L.RANGO_FIN) ? hoy : L.RANGO_INI;
 
@@ -27,10 +28,12 @@ function guardar() {
 }
 
 // Pendientes automáticos + replanificación. Se llama al abrir, al volver a la app y tras cada cambio.
-function recalcular() {
+// Con `forzar`, lo de hoy cuya hora ya ha empezado también se vuelve a planificar.
+function recalcular(forzar) {
   hoy = L.hoyMadrid();
-  L.arrastrarPendientes(datos, hoy);
-  const r = L.planificar(datos, hoy);
+  ahora = L.minutoMadrid();
+  L.arrastrarPendientes(datos, hoy, ahora, forzar === true);
+  const r = L.planificar(datos, hoy, ahora, forzar === true);
   datos.tareas = r.tareas;
   datos.avisosPlan = r.avisos;
   guardar();
@@ -121,6 +124,7 @@ function estadosDia(I) {
   if (I.libre) r.push('<span class="estado libre">Libre</span>');
   else if (I.aConfirmar) r.push('<span class="estado">A confirmar</span>');
   if (I.finalHoy) r.push('<span class="estado final">Final de ' + esc(corto(I.finalHoy.asig)) + '</span>');
+  if (I.parcial) r.push('<span class="estado vispera">Solo una sesión, por la mañana</span>');
   if (I.vispera) r.push('<span class="estado vispera">Víspera de ' + esc(corto(I.vispera.asig)) + ': solo repaso</span>');
   if (I.saturado) r.push('<span class="estado cargado">Día muy cargado</span>');
   if (I.bloqueado) r.push('<span class="estado">Día ocupado</span>');
@@ -160,6 +164,7 @@ function htmlTarea(t, horaTxt) {
   const subs = [];
   if (t.desde) subs.push('<span class="pend">Pendiente (de ' + L.fmtCorta(t.desde) + ')</span>');
   if (t.aviso && !t.hecha) subs.push('<span class="alerta">⚠ ' + esc(t.aviso) + '</span>');
+  if (t.nota && !t.hecha) subs.push('<span class="pend">⏱ ' + esc(t.nota) + '</span>');
   if (t.caducada && !t.hecha) subs.push('<span class="alerta">⚠ No se hizo a tiempo</span>');
   if (t.sesionId) {
     const s = datos.sesiones.find(x => x.id === t.sesionId);
@@ -181,6 +186,10 @@ function pintarDia() {
   let html = '<div class="cabDia"><div class="estados">' + estadosDia(I) + '</div>' +
     (c.total ? '<div class="progresoDia">' + c.hechas + '/' + c.total + ' hechas' + (c.sug ? ' · +' + c.sug + ' sugerencias' : '') + '</div>' : '') + '</div>';
   if (c.total) html += '<div class="barraProg"><div style="width:' + Math.round(100 * c.hechas / c.total) + '%"></div></div>';
+  // Hoy se ha pasado la hora de algo: ofrecer recolocarlo ya, sin esperar a mañana
+  const tarde = f !== hoy ? [] : tareas.filter(t => !t.hecha && !t.caducada && t.tipo !== 'sugerencia' && t.ini && L.aMin(t.ini) + 30 <= ahora);
+  if (tarde.length) html += '<div class="reajuste"><span>' + (tarde.length === 1 ? 'Hay 1 tarea de hoy' : 'Hay ' + tarde.length + ' tareas de hoy') +
+    ' cuya hora ya ha empezado. ¿No te ha dado tiempo?</span><button type="button" class="chip" data-reajustar>Reajustar</button></div>';
   if (pend.length) html += '<div class="grupoTitulo">Pendientes</div>' + pend.map(t => htmlTarea(t, '')).join('');
   if (sinHora.length) html += '<div class="grupoTitulo">Todo el día / sin hora</div>' + sinHora.map(htmlItem).join('');
   if (conHora.length) html += (pend.length || sinHora.length ? '<div class="grupoTitulo">Horario</div>' : '') + conHora.map(htmlItem).join('');
@@ -268,6 +277,7 @@ $('tituloFecha').addEventListener('click', () => { if (vista !== 'dia') { vista 
 
 // Gestos en el calendario
 $('vista').addEventListener('click', e => {
+  if (e.target.closest('[data-reajustar]')) { recalcular(true); return; }
   const chk = e.target.closest('[data-check]');
   if (chk) { marcarTarea(chk.dataset.check, chk.checked); return; }
   const ir = e.target.closest('[data-ir]');
@@ -310,7 +320,9 @@ function marcarTarea(id, hecha) {
   if (t.examenId && t.tipo !== 'repeticion') {
     const e = datos.examenes.find(x => x.id === t.examenId);
     if (e) {
-      if (hecha && e.estado === 'pendiente') e.estado = 'hecho';
+      // Un examen en 2 partes solo queda hecho cuando están las dos
+      const falta = t.parte && !datos.tareas.some(x => x !== t && x.sesionId === t.sesionId && x.parte && x.parte !== t.parte && x.hecha);
+      if (hecha && !falta && e.estado === 'pendiente') e.estado = 'hecho';
       if (!hecha && e.estado === 'hecho') e.estado = 'pendiente';
     }
   }
@@ -376,6 +388,7 @@ $('formTarea').addEventListener('submit', e => {
       if (t.tipo === 'sugerencia') t.tipo = v.tipo;
       Object.assign(t, { fecha: v.fecha, ini: v.ini, fin: v.fin, asig: v.asig }, t.tipo === v.tipo ? {} : { tipo: v.tipo });
       t.fijada = true;
+      delete t.recolocada; delete t.nota;
       if (t.fecha >= hoy) { delete t.caducada; delete t.aviso; }
       if (t.desde && t.ini) delete t.desde;
     }
@@ -708,6 +721,7 @@ function pintarAjustes() {
     '<div class="bloqueAj"><span>' + (nombres[i] || 'Bloque ' + (i + 1)) + '</span><input class="campo" type="time" data-bl="' + i + '" data-k="ini" value="' + b.ini + '">' +
     '<input class="campo" type="time" data-bl="' + i + '" data-k="fin" value="' + b.fin + '"></div>').join('') +
     '<p class="ayuda">Comida entre la mañana y la tarde. Un examen de 4 h ocupa dos bloques seguidos. Nada después de las 20:00.</p>';
+  $('ajDia24').value = A.dia24;
   $('ajDia26').checked = !!A.dia26Libre;
   $('ajDia06').checked = !!A.dia06Libre;
   $('ajMargen').value = A.margen;
@@ -738,6 +752,7 @@ $('formAjustes').addEventListener('submit', e => {
   const durC = num($('ajDurC').value, 1, 6), durP = num($('ajDurP').value, 0.5, 6);
   if ([margen, lab, durC, durP].includes(null)) return alert('Revisa los números.');
   A.bloques = bloques;
+  A.dia24 = $('ajDia24').value;
   A.dia26Libre = $('ajDia26').checked;
   A.dia06Libre = $('ajDia06').checked;
   A.margen = Math.round(margen);
@@ -834,3 +849,11 @@ document.addEventListener('visibilitychange', () => {
 });
 comprobarVersion();
 recalcular();
+
+// Con la app abierta, el plan sigue el reloj (si no estás escribiendo en ninguna ventana ni en Ajustes)
+setInterval(() => {
+  if (document.hidden || $('plan').hidden || document.querySelector('dialog[open]')) return;
+  const antes = hoy;
+  recalcular();
+  if (antes !== hoy && cursor === antes) { cursor = hoy; pintarVista(); }
+}, 5 * 60000);

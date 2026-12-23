@@ -60,12 +60,9 @@ test('Optisim sin examen asignado crea "examen por asignar"', () => {
   ok(!porId(d, 'ses:s-opt-p1'), 'las prácticas sin examen no crean "Hacer"');
 });
 
-test('Con el horario oficial solo faltan dos exámenes por encajar, y caben todos si se hacen antes', () => {
-  const sinHueco = d => auto(d).filter(t => /No cabe/.test(t.aviso || '')).map(t => t.id).sort().join(',');
-  igual(sinHueco(plan(nuevo(), '2026-12-04')), 'ses:s-me-2,ses:s-rm-6');
-  const d = nuevo();
-  for (const id of ['x-me-j25', 'x-rm-t2425']) d.examenes.find(e => e.id === id).estado = 'hecho';
-  igual(sinHueco(plan(d, '2026-12-04')), '');
+test('Con el horario oficial caben todos los exámenes de la academia antes de su clase', () => {
+  const d = plan(nuevo(), '2026-12-16');
+  igual(auto(d).filter(t => /No cabe/.test(t.aviso || '')).map(t => t.id).join(','), '');
 });
 
 test('No hay tareas en días libres', () => {
@@ -138,7 +135,7 @@ test('Evento semanal repetido bloquea todas sus semanas hasta la fecha fin', () 
 
 test('Si un examen no cabe antes de su fecha límite, sale en rojo', () => {
   const d = nuevo();
-  for (const f of ['2026-12-23', '2026-12-26', '2026-12-27'])
+  for (const f of ['2026-12-23', '2026-12-24', '2026-12-26', '2026-12-27', '2026-12-28'])
     d.eventos.push({ id: 'b' + f, titulo: 'Ocupado', fecha: f, todoDia: true, color: '#999', nota: '', semanal: false, hasta: '' });
   d.sesiones.push({ id: 's-x', asig: 'ME', nombre: 'Extra', fecha: '2026-12-28', ini: '18:00', fin: '20:30', tipo: 'teoria', examenId: null, nota: '', informativa: false });
   plan(d, '2026-12-04');
@@ -313,7 +310,7 @@ test('Mantiene el día de origen al arrastrarse varias veces', () => {
 });
 
 test('No se arrastra a un día libre ni a la víspera de otro final', () => {
-  const d = conTarea('2026-12-23', { asig: 'ME', tipo: 'examen' });
+  const d = conTarea('2026-12-23', { asig: 'ME', tipo: 'examen' }); d.ajustes.dia24 = 'libre';
   L.arrastrarPendientes(d, '2026-12-24');
   igual(porId(d, 'm1').fecha, '2026-12-26');
   const d2 = conTarea('2027-01-05', { asig: 'ME', tipo: 'examen' });
@@ -322,7 +319,7 @@ test('No se arrastra a un día libre ni a la víspera de otro final', () => {
 });
 
 test('Respeta el interruptor del 26/12', () => {
-  const d = conTarea('2026-12-23'); d.ajustes.dia26Libre = true;
+  const d = conTarea('2026-12-23'); d.ajustes.dia26Libre = true; d.ajustes.dia24 = 'libre';
   L.arrastrarPendientes(d, '2026-12-24');
   igual(porId(d, 'm1').fecha, '2026-12-27');
 });
@@ -361,6 +358,91 @@ test('Un pendiente arrastrado no se duplica al replanificar', () => {
   const t = porId(d, 'ses:s-me-3');                 // límite 30/12
   plan(d, L.sumarDias(t.fecha, 1));
   igual(d.tareas.filter(x => x.id === 'ses:s-me-3').length, 1);
+});
+
+/* ------------------------- Reajuste con la hora actual ------------------------- */
+const HOY = '2026-12-23', M = L.aMin;
+function abrir(d, hoy, hora, forzar) {
+  L.arrastrarPendientes(d, hoy, M(hora), forzar);
+  const r = L.planificar(d, hoy, M(hora), forzar); d.tareas = r.tareas; return d;
+}
+// Datos de ayer: los exámenes de las clases del 22/12 hechos y el de RM de hoy sin hacer
+function deAyer() {
+  const d = nuevo();
+  for (const id of ['x-me-g25', 'x-opt-j24']) d.examenes.find(e => e.id === id).estado = 'hecho';
+  return plan(d, '2026-12-22');
+}
+const sinSolapes = d => d.tareas.filter(t => t.ini && !t.hecha).forEach((a, i, xs) => {
+  xs.slice(i + 1).forEach(b => { if (a.fecha === b.fecha) ok(!solapa(a.ini, a.fin, b.ini, b.fin), a.id + ' pisa ' + b.id + ' el ' + a.fecha); });
+  d.sesiones.forEach(s => { if (s.fecha === a.fecha && s.ini) ok(!solapa(a.ini, a.fin, s.ini, s.fin), a.id + ' pisa ' + s.id); });
+});
+
+test('El examen que no hice ayer pasa a esta mañana si la clase es por la tarde, y el resto se recoloca', () => {
+  const d = deAyer();
+  porId(d, 'ses:s-rm-5').caducada = true;            // así lo dejaba la versión 1.5
+  abrir(d, HOY, '09:40');
+  const t = porId(d, 'ses:s-rm-5');
+  igual([t.fecha, t.ini, t.fin, t.desde].join(' '), '2026-12-23 09:45 13:45 2026-12-22');
+  ok(!t.caducada && !t.aviso);
+  sinSolapes(d);
+  igual(d.tareas.filter(x => /No cabe/.test(x.aviso || '')).length, 0, 'lo demás sigue cabiendo');
+});
+
+test('Si queda menos tiempo que el examen entero, usa el hueco que hay y lo avisa', () => {
+  const t = porId(abrir(deAyer(), HOY, '12:05'), 'ses:s-rm-5');
+  igual(t.ini + '-' + t.fin, '12:15-15:00'); ok(/2 h 45 min/.test(t.nota), t.nota);
+});
+
+test('Sin hueco antes de la clase avisa, y con la clase empezada deja de moverse', () => {
+  ok(/ya no queda hueco/.test(porId(abrir(deAyer(), HOY, '14:30'), 'ses:s-rm-5').aviso));
+  const t = porId(abrir(deAyer(), HOY, '15:20'), 'ses:s-rm-5');
+  ok(t.caducada && !t.aviso);
+});
+
+test('Una vez empezado, el examen no se mueve aunque se vuelva a abrir la app', () => {
+  const d = abrir(deAyer(), HOY, '09:40');
+  for (const h of ['09:50', '11:00', '13:40']) { abrir(d, HOY, h); igual(porId(d, 'ses:s-rm-5').ini, '09:45', h); }
+});
+
+test('Al completarlo, el plan sigue sin solapes ni tareas que no quepan', () => {
+  const d = abrir(deAyer(), HOY, '09:40');
+  porId(d, 'ses:s-rm-5').hecha = true; d.examenes.find(e => e.id === 'x-rm-p2324').estado = 'hecho';
+  abrir(d, HOY, '13:50'); sinSolapes(d);
+  igual(d.tareas.filter(x => /No cabe/.test(x.aviso || '')).length, 0);
+});
+
+test('Lo pendiente de OiG vuelve a tener hora, en orden y sin pisar nada', () => {
+  const d = abrir(plan(nuevo(), '2026-12-26'), '2026-12-28', '08:00');
+  const p = ['oig-1', 'oig-2', 'oig-3', 'oig-4'].map(id => porId(d, id));
+  ok(p.every(t => t.desde && t.fecha >= '2026-12-28'));
+  const con = p.filter(t => t.ini).map(t => t.fecha + t.ini);
+  ok(con.length > 0, 'alguna con hora'); igual(con.join(), con.slice().sort().join(), 'en orden');
+  sinSolapes(d);
+  const antes = JSON.stringify(d.tareas); abrir(d, '2026-12-28', '08:00'); igual(JSON.stringify(d.tareas), antes, 'estable');
+});
+
+test('«Reajustar» mueve lo de hoy que ya ha empezado; sin pulsarlo se queda donde está', () => {
+  const d = plan(nuevo(), '2026-12-26');
+  const t = d.tareas.find(x => x.fecha === '2026-12-28' && x.ini === '09:30' && x.sesionId);
+  abrir(d, '2026-12-28', '12:00'); igual(porId(d, t.id).ini, '09:30');
+  abrir(d, '2026-12-28', '12:00', true);
+  const n = porId(d, t.id); ok(n.fecha + n.ini >= '2026-12-2812:00', n.fecha + n.ini); sinSolapes(d);
+});
+
+test('El 24/12 admite una sola sesión, por la mañana', () => {
+  const del24 = v => { const d = nuevo(); d.ajustes.dia24 = v; return deDia(plan(d, HOY), '2026-12-24'); };
+  const ex = del24('examen'); igual(ex.length, 1); ok(ex[0].fin <= '14:00');
+  const b = del24('bloque'); igual(b.length, 1); igual(b[0].fin, '11:30');
+  igual(del24('libre').length, 0);
+});
+
+test('Un examen en 2 partes: con una hecha solo queda la otra, y sin hacer ninguna no se duplica', () => {
+  const d = abrir(deAyer(), HOY, '09:40');
+  const una = d.tareas.find(t => t.parte === 1); ok(una, 'hay uno partido');
+  const partes = () => d.tareas.filter(t => t.sesionId === una.sesionId);
+  igual(partes().length, 2); igual(partes().reduce((n, t) => n + t.durMin, 0), 240);
+  una.hecha = true; abrir(d, HOY, '19:50');
+  igual(partes().length, 2); igual(partes().filter(t => !t.hecha).map(t => t.parte).join(), '2');
 });
 
 /* ------------------------------ Resultado ------------------------------ */

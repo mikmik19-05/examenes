@@ -26,7 +26,16 @@ Aplicación web estática que te dice qué examen de años anteriores hacer cada
 5. Víspera de un final: solo repaso de ese final. Día de un final: tareas ligeras de la siguiente asignatura. El 12/01 no recibe nada.
 6. Los bloques que quedan libres se llenan con **sugerencias** (borde discontinuo). Son opcionales: márcalas si las haces.
 
-Las tareas sin hacer de días pasados pasan solas al siguiente día de estudio, como «Pendiente (de dd/mm)», cada vez que abres la app. Lo completado, lo editado a mano y las tareas de OiG no se replanifican. Un evento de «todo el día» deja ese día sin planificar.
+**Reajuste automático.** El plan se recalcula con la hora actual al abrir la app (y cada 5 minutos si la dejas abierta en Plan):
+
+- Lo que no hiciste un día pasado vuelve a tener hueco, marcado «Pendiente (de dd/mm)».
+- Si la clase es hoy y su examen está sin hacer, se pone en el primer hueco seguido antes de la clase y el resto del día se recoloca. Si no da tiempo al examen entero, usa el hueco que quede y lo avisa.
+- Lo de hoy cuya hora ya ha empezado no se mueve solo: pulsa **Reajustar** en la vista del día.
+- Si un examen de 4 h no cabe entero antes de su clase, se divide en dos partes de 2 h.
+
+El 24/12 admite una sola sesión, por la mañana (Ajustes → Días: un examen, un bloque de 2 h o libre).
+
+Lo completado, lo editado a mano y las tareas de OiG no se replanifican. Un evento de «todo el día» deja ese día sin planificar.
 
 ## Editar los datos iniciales
 

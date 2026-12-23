@@ -225,3 +225,5 @@ dialog input[type=color] { width: 60px; height: 36px; border: 0; background: non
   .item .hora { width: 56px; }
 }
 .item .hora:empty { display: none; }
+.reajuste { display: flex; align-items: center; gap: 10px; background: var(--warn-bg); color: var(--warn-text); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; }
+.reajuste span { flex: 1; }
