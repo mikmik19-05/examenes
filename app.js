@@ -2,7 +2,7 @@
 /* =====================================================================
    INTERFAZ. La lógica del plan está en logic.js (window.Planificador).
    ===================================================================== */
-const VERSION = '1.6';   // debe coincidir con version.txt; sube con cada cambio
+const VERSION = '1.7';   // debe coincidir con version.txt; sube con cada cambio
 const L = window.Planificador;
 const CLAVE = 'planificador-examenes-v1';
 const CLAVE_ANTERIOR = 'planificador-examenes-anterior';
@@ -170,6 +170,7 @@ function htmlTarea(t, horaTxt) {
     const s = datos.sesiones.find(x => x.id === t.sesionId);
     if (s) subs.push('Para ' + esc(s.nombre || 'la clase') + ' de ' + esc(corto(s.asig)) + ' del ' + diaCorto(s.fecha) + (s.nota ? ' · ' + esc(s.nota) : ''));
   } else if (t.limite && t.tipo !== 'sugerencia' && t.origen === 'auto' && t.tipo !== 'repaso') subs.push('Antes del ' + L.fmtCorta(t.limite));
+  if (String(t.id).startsWith('form:') && !t.hecha) subs.push('Como tarde el ' + L.fmtCorta(t.limite));
   if (t.tipo === 'sugerencia') subs.push('Sugerencia: márcala si la haces');
   if (t.origen === 'semilla') subs.push('Plan de OiG');
   if (t.fijada) subs.push('Editada a mano');

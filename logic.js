@@ -52,19 +52,24 @@ const REPASO_LIGERO = {
   OPT: ['Repaso ligero Optisim: formulario', 'Repaso ligero Optisim: código de Python y CPLEX'],
   OIG: ['Repaso ligero OiG: plantillas', 'Repaso ligero OiG: diapositivas']
 };
+// Material que hay que llevar hecho a cada final. En orden de prioridad; cada parte es una tarea (minutos).
+const FORMULARIOS = [
+  { id: 'me', asig: 'ME', titulo: 'Hacer el formulario de ME (A4 manuscrito)', partes: [120, 120, 60] },
+  { id: 'opt', asig: 'OPT', titulo: 'Hacer el formulario de teoría de Optisim (A4, 2 caras)', partes: [120] },
+  { id: 'optlab', asig: 'OPT', titulo: 'Hacer el formulario de laboratorio de Optisim (Python y CPLEX, 2 caras)', partes: [60], trasLab: true },
+  { id: 'oig', asig: 'OIG', titulo: 'Hacer las 3 plantillas de OiG (Bowman, MRP y job-shop)', partes: [120] }
+];
 const SUGERENCIAS = {
   RM:  ['Sugerencia RM: rehacer los problemas que fallaste en los intensivos',
         'Sugerencia RM: repasar fórmulas y formulario',
         'Sugerencia RM: un problema suelto de un examen que no se corrija en la academia',
         'Sugerencia RM: repasar la teoría de los temas que más caen'],
-  ME:  ['Sugerencia ME: preparar o ampliar el formulario A4 manuscrito',
-        'Sugerencia ME: rehacer los problemas que fallaste en las clases corregidas',
+  ME:  ['Sugerencia ME: rehacer los problemas que fallaste en las clases corregidas',
         'Sugerencia ME: un problema suelto de un examen antiguo',
         'Sugerencia ME: repasar la teoría de cada tipo de máquina'],
   OPT: ['Sugerencia Optisim: un problema de ONL de un examen antiguo',
         'Sugerencia Optisim: un problema de Programació Lineal',
         'Sugerencia Optisim: un problema de Programació Matemàtica o PLEM',
-        'Sugerencia Optisim: preparar el formulario A4 de 2 caras',
         'Sugerencia Optisim: practicar Simulación con Python',
         'Sugerencia Optisim: practicar Programació Matemàtica con CPLEX'],
   OIG: ['Sugerencia OiG: problemas de stocks (tema 4) de un final',
@@ -354,7 +359,7 @@ function labDisponible(datos, dia, desdeMin) {
    Idempotente; recalcula aunque la app lleve días cerrada.
    =================================================================== */
 const claseEmpezada = (s, hoy, ahora) => s.fecha < hoy || (s.fecha === hoy && !!s.ini && ahora >= aMin(s.ini));
-const seRegenera = t => t.origen === 'auto' && /^(ses|cat|rep):/.test(t.id);
+const seRegenera = t => t.origen === 'auto' && /^(ses|cat|rep|form):/.test(t.id);
 
 function primerDiaApto(datos, t, hoy) {
   const fin = t.asig && finalDe(t.asig);
@@ -642,18 +647,7 @@ function planificar(datos, hoy, ahora, forzar) {
     }
   }
 
-  // 4. Fase de repetición: tras la última sesión de academia de la asignatura, repetir los problemas
-  //    de los exámenes marcados "con dudas/fallos" (bloque de 2 h; vale también la víspera de su final)
-  const colaRep = vacia(), desde = {};
-  for (const a of ORDEN_ASIG) { const u = ultimaSesion(datos, a); desde[a] = u ? sumarDias(u, 1) : inicio; }
-  for (const e of datos.examenes) {
-    const id = 'rep:' + e.id;
-    if (e.dudas && e.estado !== 'pendiente' && ASIG[e.asig] && !ids.has(id) && !descartadas.has(id)) colaRep[e.asig].push(e);
-  }
-  rellenar(colaRep, e => ({ id: 'rep:' + e.id, asig: e.asig, tipo: 'repeticion', examenId: e.id, durMin: Math.min(e.durMin, 120),
-                            limite: sumarDias(finalDe(e.asig).fecha, -1) }), desde, 'repetición', false);
-
-  // 5. Prácticas de laboratorio de Optisim: 1 bloque cada N días; a diario los 5 días previos al final
+  // 4. Prácticas de laboratorio de Optisim: 1 bloque cada N días; a diario los 5 días previos al final
   const fOpt = finalDe('OPT');
   if (inicio < fOpt.fecha) {
     const N = Math.max(1, Number(A.labCadaDias) || 3);
@@ -680,6 +674,40 @@ function planificar(datos, hoy, ahora, forzar) {
       proximo = sumarDias(d, N);
     }
   }
+
+  // 4b. Formularios y plantillas: cuanto antes, en lo que dejan libre los exámenes (como tarde, la víspera del final)
+  for (const f of FORMULARIOS) {
+    const vispera = sumarDias(finalDe(f.asig).fecha, -1);
+    let desdeDia = inicio;
+    f.partes.forEach((dur, k) => {
+      const id = 'form:' + f.id + ':' + (k + 1);
+      if (ids.has(id) || descartadas.has(id) || inicio > vispera) return;
+      const base = { id, asig: f.asig, tipo: 'repaso', durMin: dur, limite: vispera,
+                     titulo: f.titulo + (f.partes.length > 1 ? ' · parte ' + (k + 1) + ' de ' + f.partes.length : '') };
+      for (const d of dias) {
+        if (d < desdeDia || d > vispera || !apto(info[d], f.asig, false)) continue;
+        const h = hs[d].find(x => !x.usado && x.fin - x.ini >= dur && (!f.trasLab || labDisponible(datos, d, x.ini)));
+        if (!h) continue;
+        crear(Object.assign(base, { fecha: d, ini: aHora(h.ini), fin: aHora(h.ini + dur) }));
+        if (info[d].parcial || h.fin - h.ini - dur < 60) usar(d, [h]);
+        else { h.ini += dur; h.completo = false; }            // el resto del bloque sigue libre
+        desdeDia = d;
+        return;
+      }
+      crear(Object.assign(base, { fecha: vispera, aviso: 'No queda hueco antes del final' }));
+    });
+  }
+
+  // 5. Fase de repetición: tras la última sesión de academia de la asignatura, repetir los problemas
+  //    de los exámenes marcados "con dudas/fallos" (bloque de 2 h; vale también la víspera de su final)
+  const colaRep = vacia(), desde = {};
+  for (const a of ORDEN_ASIG) { const u = ultimaSesion(datos, a); desde[a] = u ? sumarDias(u, 1) : inicio; }
+  for (const e of datos.examenes) {
+    const id = 'rep:' + e.id;
+    if (e.dudas && e.estado !== 'pendiente' && ASIG[e.asig] && !ids.has(id) && !descartadas.has(id)) colaRep[e.asig].push(e);
+  }
+  rellenar(colaRep, e => ({ id: 'rep:' + e.id, asig: e.asig, tipo: 'repeticion', examenId: e.id, durMin: Math.min(e.durMin, 120),
+                            limite: sumarDias(finalDe(e.asig).fecha, -1) }), desde, 'repetición', false);
 
   // Reparto hacia delante por prioridad (cercanía del final × pendientes × proporción)
   function rellenar(cola, hacer, desde, etiqueta, pesada) {
@@ -796,7 +824,7 @@ function tituloTarea(t, datos) {
 }
 
 const API = {
-  RANGO_INI, RANGO_FIN, FIN_JORNADA, LIBRES_FIJOS, DIA24, DIA26, DIA06, ASIG, ORDEN_ASIG, FINALES,
+  RANGO_INI, RANGO_FIN, FIN_JORNADA, LIBRES_FIJOS, DIA24, DIA26, DIA06, ASIG, ORDEN_ASIG, FINALES, FORMULARIOS,
   DIAS_CORTOS, DIAS_LARGOS, MESES,
   pad, sumarDias, difDias, diaSemana, lunesDe, aMin, aHora, fmtFecha, fmtCorta, hoyMadrid, minutoMadrid,
   ajustesPorDefecto, datosIniciales, normalizar, finalDe, siguienteFinal, esPesada,

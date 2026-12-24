@@ -445,6 +445,41 @@ test('Un examen en 2 partes: con una hecha solo queda la otra, y sin hacer ningu
   igual(partes().length, 2); igual(partes().filter(t => !t.hecha).map(t => t.parte).join(), '2');
 });
 
+/* ------------------------------ Formularios ------------------------------ */
+const formu = d => d.tareas.filter(t => t.id.startsWith('form:'));
+
+test('Los formularios son tareas con hueco antes de su final: 5 h el de ME, por partes y en orden', () => {
+  for (const [dia, hora] of [['2026-12-16', '08:00'], ['2026-12-24', '12:00'], ['2026-12-28', '08:00']]) {
+    const d = abrir(nuevo(), dia, hora), fs = formu(d);
+    igual(fs.length, 6, dia);
+    for (const t of fs) ok(t.ini && !t.aviso && t.fecha < L.FINALES.find(f => f.asig === t.asig).fecha, dia + ' ' + t.id);
+    const me = fs.filter(t => t.asig === 'ME').sort((a, b) => a.id.localeCompare(b.id));
+    igual(me.reduce((n, t) => n + M(t.fin) - M(t.ini), 0), 300);
+    const cuando = me.map(t => t.fecha + t.ini).join(); igual(cuando, me.map(t => t.fecha + t.ini).sort().join(), 'orden');
+    sinSolapes(d);
+  }
+});
+
+test('El formulario de laboratorio espera a la primera clase de prácticas', () => {
+  const t = porId(abrir(nuevo(), '2026-12-16', '08:00'), 'form:optlab:1');
+  ok(t.fecha + t.ini >= '2027-01-0917:45', t.fecha + t.ini);
+});
+
+test('Los formularios no quitan sitio a los exámenes de la academia ni a las prácticas', () => {
+  const d = abrir(nuevo(), '2026-12-24', '08:00');
+  igual(d.tareas.filter(t => /No cabe/.test(t.aviso || '')).length, 0);
+  igual(d.tareas.filter(t => t.id.startsWith('lab:')).length, 2);
+});
+
+test('Una parte del formulario sin hacer vuelve a tener hueco; la hecha no se repite', () => {
+  const d = abrir(nuevo(), '2027-01-07', '14:00');
+  porId(d, 'form:me:1').hecha = true;
+  const antes = porId(d, 'form:me:2'); igual(antes.fecha, '2027-01-07');
+  abrir(d, '2027-01-08', '08:00');
+  const t = porId(d, 'form:me:2'); ok(t.fecha >= '2027-01-08' && t.ini, 'con hueco'); igual(t.desde, '2027-01-07');
+  igual(formu(d).filter(x => x.asig === 'ME').length, 3); sinSolapes(d);
+});
+
 /* ------------------------------ Resultado ------------------------------ */
 const bien = resultados.filter(r => r.ok).length;
 const out = document.getElementById('resultado');
