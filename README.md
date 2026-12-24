@@ -33,7 +33,7 @@ Aplicación web estática que te dice qué examen de años anteriores hacer cada
 - Lo de hoy cuya hora ya ha empezado no se mueve solo: pulsa **Reajustar** en la vista del día.
 - Si un examen de 4 h no cabe entero antes de su clase, se divide en dos partes de 2 h.
 
-**Formularios.** Los de ME (5 h en 3 partes), Optisim (teoría y laboratorio) y las plantillas de OiG son tareas con check. Van al primer bloque que dejan libre los exámenes y, como tarde, a la víspera del final. Las partes y duraciones están en `FORMULARIOS` (`logic.js`).
+**Formularios.** Los de ME (5 h en 3 partes) y Optisim (teoría y laboratorio) son tareas con check. El de teoría de Optisim se adelanta todo lo posible, moviendo exámenes si hace falta, para completarlo mientras los haces. Van al primer bloque que dejan libre los exámenes y, como tarde, a la víspera del final. Las partes y duraciones están en `FORMULARIOS` (`logic.js`).
 
 El 24/12 admite una sola sesión, por la mañana (Ajustes → Días: un examen, un bloque de 2 h o libre).
 

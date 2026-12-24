@@ -451,13 +451,22 @@ const formu = d => d.tareas.filter(t => t.id.startsWith('form:'));
 test('Los formularios son tareas con hueco antes de su final: 5 h el de ME, por partes y en orden', () => {
   for (const [dia, hora] of [['2026-12-16', '08:00'], ['2026-12-24', '12:00'], ['2026-12-28', '08:00']]) {
     const d = abrir(nuevo(), dia, hora), fs = formu(d);
-    igual(fs.length, 6, dia);
+    igual(fs.length, 5, dia);
     for (const t of fs) ok(t.ini && !t.aviso && t.fecha < L.FINALES.find(f => f.asig === t.asig).fecha, dia + ' ' + t.id);
     const me = fs.filter(t => t.asig === 'ME').sort((a, b) => a.id.localeCompare(b.id));
     igual(me.reduce((n, t) => n + M(t.fin) - M(t.ini), 0), 300);
     const cuando = me.map(t => t.fecha + t.ini).join(); igual(cuando, me.map(t => t.fecha + t.ini).sort().join(), 'orden');
     sinSolapes(d);
   }
+});
+
+test('El formulario de teoría de Optisim se adelanta si los exámenes caben moviéndose', () => {
+  const d = nuevo();
+  for (const id of ['s-me-2', 's-me-3']) d.examenes.find(e => e.id === d.sesiones.find(s => s.id === id).examenId).estado = 'hecho';
+  abrir(d, '2026-12-24', '15:00');
+  const t = porId(d, 'form:opt:1');
+  ok(t.fecha <= '2027-01-05', t.fecha);
+  igual(d.tareas.filter(x => /No cabe/.test(x.aviso || '')).length, 0); sinSolapes(d);
 });
 
 test('El formulario de laboratorio espera a la primera clase de prácticas', () => {

@@ -55,9 +55,8 @@ const REPASO_LIGERO = {
 // Material que hay que llevar hecho a cada final. En orden de prioridad; cada parte es una tarea (minutos).
 const FORMULARIOS = [
   { id: 'me', asig: 'ME', titulo: 'Hacer el formulario de ME (A4 manuscrito)', partes: [120, 120, 60] },
-  { id: 'opt', asig: 'OPT', titulo: 'Hacer el formulario de teoría de Optisim (A4, 2 caras)', partes: [120] },
-  { id: 'optlab', asig: 'OPT', titulo: 'Hacer el formulario de laboratorio de Optisim (Python y CPLEX, 2 caras)', partes: [60], trasLab: true },
-  { id: 'oig', asig: 'OIG', titulo: 'Hacer las 3 plantillas de OiG (Bowman, MRP y job-shop)', partes: [120] }
+  { id: 'opt', asig: 'OPT', titulo: 'Hacer el formulario de teoría de Optisim (A4, 2 caras)', partes: [120], pronto: true },
+  { id: 'optlab', asig: 'OPT', titulo: 'Hacer el formulario de laboratorio de Optisim (Python y CPLEX, 2 caras)', partes: [60], trasLab: true }
 ];
 const SUGERENCIAS = {
   RM:  ['Sugerencia RM: rehacer los problemas que fallaste en los intensivos',
@@ -521,8 +520,30 @@ function planificar(datos, hoy, ahora, forzar) {
     }
   }
   // Se prueba a colocarlos lo más cerca posible de la clase y, si así algo no cabe, cuanto antes. Gana el mejor reparto.
-  const tarde = repartir(true), pronto = tarde.coste ? repartir(false) : tarde;
-  const mejor = pronto.coste < tarde.coste ? pronto : tarde;
+  const mejorReparto = () => {
+    const tarde = repartir(true), pronto = tarde.coste ? repartir(false) : tarde;
+    return pronto.coste < tarde.coste ? pronto : tarde;
+  };
+  let mejor = mejorReparto();
+  // Formularios que se quieren pronto (se completan haciendo exámenes): el primer bloque que se pueda
+  // reservar moviendo exámenes de sitio, sin que ninguno deje de caber. Si no hay, van al paso 4b.
+  for (const f of FORMULARIOS.filter(x => x.pronto)) {
+    const id = 'form:' + f.id + ':1', dur = f.partes[0];
+    if (ids.has(id) || descartadas.has(id)) continue;
+    const vispera = sumarDias(finalDe(f.asig).fecha, -1), fallos = Math.floor(mejor.coste / 100);
+    const sitios = dias.filter(d => d < vispera && !info[d].parcial && apto(info[d], f.asig, false))
+      .flatMap(d => hs[d].filter(h => !h.usado && h.fin - h.ini >= dur).map(h => ({ d, h })));
+    for (const { d, h } of sitios) {
+      h.usado = true; occ[d].push([h.ini, h.fin]);
+      const prueba = mejorReparto();
+      if (Math.floor(prueba.coste / 100) <= fallos) {
+        mejor = prueba;
+        crear({ id, asig: f.asig, tipo: 'repaso', titulo: f.titulo, durMin: dur, limite: vispera, fecha: d, ini: aHora(h.ini), fin: aHora(h.ini + dur) });
+        break;
+      }
+      h.usado = false; occ[d].pop();
+    }
+  }
   hs = mejor.hs;
   mejor.puestas.forEach(crear);
 
