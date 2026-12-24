@@ -2,7 +2,7 @@
 /* =====================================================================
    INTERFAZ. La lógica del plan está en logic.js (window.Planificador).
    ===================================================================== */
-const VERSION = '1.8';   // debe coincidir con version.txt; sube con cada cambio
+const VERSION = '1.9';   // debe coincidir con version.txt; sube con cada cambio
 const L = window.Planificador;
 const CLAVE = 'planificador-examenes-v1';
 const CLAVE_ANTERIOR = 'planificador-examenes-anterior';

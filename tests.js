@@ -469,6 +469,22 @@ test('El formulario de teoría de Optisim se adelanta si los exámenes caben mov
   igual(d.tareas.filter(x => /No cabe/.test(x.aviso || '')).length, 0); sinSolapes(d);
 });
 
+test('24/12: si no da tiempo al examen, «Reajustar» lo cambia por el formulario de Optisim', () => {
+  const d = nuevo(), D = '2026-12-24';
+  for (const s of d.sesiones) if ((s.fecha <= '2026-12-23' || s.id === 's-me-3') && s.examenId) d.examenes.find(e => e.id === s.examenId).estado = 'hecho';
+  abrir(d, HOY, '20:00');
+  igual(porId(d, 'ses:s-me-2').fecha, D);
+  abrir(d, D, '12:10'); igual(porId(d, 'ses:s-me-2').fecha, D, 'sin pulsar no se mueve');
+  abrir(d, D, '12:10', true);
+  const f = porId(d, 'form:opt:1'); igual([f.fecha, f.ini, f.fin].join(' '), D + ' 12:15 14:00');
+  igual(deDia(d, D).length, 1, 'una sola tarea');
+  igual(porId(d, 'ses:s-me-2').fecha, '2026-12-26');
+  igual(d.tareas.filter(x => /No cabe/.test(x.aviso || '')).length, 0); sinSolapes(d);
+  abrir(d, D, '12:40'); igual(porId(d, 'form:opt:1').ini, '12:15', 'no se mueve una vez empezado');
+  f.hecha = true; porId(d, 'form:opt:1').hecha = true; abrir(d, D, '15:00');
+  igual(d.tareas.filter(t => t.id === 'form:opt:1').length, 1);
+});
+
 test('El formulario de laboratorio espera a la primera clase de prácticas', () => {
   const t = porId(abrir(nuevo(), '2026-12-16', '08:00'), 'form:optlab:1');
   ok(t.fecha + t.ini >= '2027-01-0917:45', t.fecha + t.ini);

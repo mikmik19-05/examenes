@@ -524,6 +524,16 @@ function planificar(datos, hoy, ahora, forzar) {
     const tarde = repartir(true), pronto = tarde.coste ? repartir(false) : tarde;
     return pronto.coste < tarde.coste ? pronto : tarde;
   };
+  // Mañana de una sola sesión (24/12) ya avanzada y sin nada empezado: no da para un examen, pero sí para un formulario
+  if (hs[hoy] && info[hoy].parcial && ahora >= FIN_MANANA - 150 && !conservar.some(t => t.fecha === hoy && !t.caducada)) {
+    const f = FORMULARIOS.find(x => x.pronto && !ids.has('form:' + x.id + ':1') && !descartadas.has('form:' + x.id + ':1'));
+    const h = f && huecoSeguido(occ[hoy], FIN_MANANA, f.partes[0]);
+    if (h) {
+      hs[hoy].forEach(x => { x.usado = true; });
+      crear({ id: 'form:' + f.id + ':1', asig: f.asig, tipo: 'repaso', titulo: f.titulo, durMin: f.partes[0], limite: sumarDias(finalDe(f.asig).fecha, -1),
+              fecha: hoy, ini: aHora(h.ini), fin: aHora(h.fin), nota: 'Empieza por lo básico: lo completas con cada examen' });
+    }
+  }
   let mejor = mejorReparto();
   // Formularios que se quieren pronto (se completan haciendo exámenes): el primer bloque que se pueda
   // reservar moviendo exámenes de sitio, sin que ninguno deje de caber. Si no hay, van al paso 4b.
